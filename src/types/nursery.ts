@@ -1,0 +1,138 @@
+export type ProductCategory =
+  | 'Indoor Plants'
+  | 'Outdoor Plants'
+  | 'Fruit Plants'
+  | 'Palm Trees'
+  | 'Decorative Plants'
+  | 'Soil & Fertilizers'
+  | 'Gardening Services';
+
+export const ALL_CATEGORIES: ProductCategory[] = [
+  'Indoor Plants',
+  'Outdoor Plants',
+  'Fruit Plants',
+  'Palm Trees',
+  'Decorative Plants',
+  'Soil & Fertilizers',
+  'Gardening Services',
+];
+
+export type CareLevel = 'Easy' | 'Moderate' | 'Low Maintenance';
+
+export type SpaceTag =
+  | 'low-light'
+  | 'office-desk'
+  | 'pet-friendly'
+  | 'beginner-friendly'
+  | 'gifting';
+
+export interface Product {
+  id: string;
+  name: string;
+  category: ProductCategory;
+  price: number;
+  originalPrice?: number;
+  stock: number;
+  image: string;
+  description: string;
+  careLevel: CareLevel;
+  sunlight: string;
+  wateringGuide?: string;
+  potSize?: string;
+  badge?: string;
+  /** 0 when there are no real reviews yet. */
+  rating: number;
+  reviewsCount: number;
+  isSeasonal?: boolean;
+  isBestseller?: boolean;
+  isNewArrival?: boolean;
+  isTrending?: boolean;
+  spaceTags?: SpaceTag[];
+  /** Services (e.g. garden visit) are not shipped. */
+  isService?: boolean;
+}
+
+/** Cart is stored as ids + quantities so price/stock are always read fresh from the catalog. */
+export interface StoredCartLine {
+  productId: string;
+  quantity: number;
+}
+
+export interface CartItem {
+  product: Product;
+  quantity: number;
+}
+
+export type OrderStatus =
+  | 'Pending'
+  | 'Ready to Ship'
+  | 'Shipped'
+  | 'Delivered'
+  | 'Cancelled';
+
+export interface OrderItem {
+  productId: string;
+  name: string;
+  quantity: number;
+  price: number;
+  image: string;
+}
+
+export type DeliveryType =
+  | 'Nursery Pickup (Kawaimari)'
+  | 'Local Delivery (Nagaon)'
+  | 'Express Courier (Assam)';
+
+export type PaymentMethod = 'UPI' | 'Cash on Delivery';
+
+export interface TimelineEntry {
+  status: OrderStatus;
+  at: string;
+  note?: string;
+}
+
+export interface Order {
+  id: string;
+  date: string;
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string;
+  pincode?: string;
+  items: OrderItem[];
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  deliveryType: DeliveryType;
+  paymentMethod: PaymentMethod;
+  upiRefNumber?: string;
+  status: OrderStatus;
+  cancelReason?: string;
+  cancelledBy?: 'customer' | 'seller';
+  trackingNumber?: string;
+  notes?: string;
+  timeline?: TimelineEntry[];
+}
+
+export interface NewOrderInput {
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string;
+  pincode?: string;
+  lines: StoredCartLine[];
+  deliveryType: DeliveryType;
+  paymentMethod: PaymentMethod;
+  upiRefNumber?: string;
+  notes?: string;
+}
+
+export type PlaceOrderResult =
+  | { ok: true; order: Order }
+  | { ok: false; error: string };
+
+export interface CustomerUser {
+  name: string;
+  phone: string;
+  email?: string;
+  defaultAddress?: string;
+  defaultPincode?: string;
+}

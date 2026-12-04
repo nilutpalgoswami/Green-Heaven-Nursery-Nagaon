@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #FFFFFF;
+  --color-page: #F8FBF8;
+  --color-surface: #FFFFFF;
+  --color-subtle: #E8F5E9;
+  --color-brand: #348E38;
+  --color-brand-hover: #2A742E;
+  --color-brand-active: #0F4229;
+  --color-brand-dark: #0F4229;
+  --color-brand-light: #348E38;
+  --color-sage: #E8F5E9;
+  --color-terracotta: #B85D3B;
+  --color-charcoal: #0F4229;
+  --color-slate-muted: #525B54;
+  --color-hairline: #E4E8E5;
+  --color-cta: #348E38;
+  --color-buy: #348E38;
+
+  --color-status-success: #348E38;
+  --color-status-success-bg: #E8F5E9;
+  --color-status-warning: #B45309;
+  --color-status-warning-bg: #FEF3C7;
+  --color-status-error: #B91C1C;
+  --color-status-error-bg: #FEE2E2;
+}
+
+@layer base {
+  :root {
+    --primary: #348E38;
+    --secondary: #525368;
+    --light: #E8F5E9;
+    --dark: #0F4229;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: 'Open Sans', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: #FFFFFF;
+    color: #525368;
+    line-height: 1.65;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6, .font-serif {
+    font-family: 'Jost', sans-serif;
+    color: #0F4229;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid #348E38;
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  a {
+    cursor: pointer;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.elevated-hover {
+  transition: transform 180ms ease-out, box-shadow 180ms ease-out, border-color 180ms ease-out;
+}
+.elevated-hover:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 20px rgba(24, 28, 24, 0.06);
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-fadeIn {
+  animation: fadeIn 180ms ease-out both;
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.animate-slideInRight {
+  animation: slideInRight 200ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

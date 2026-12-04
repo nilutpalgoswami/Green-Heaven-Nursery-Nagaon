@@ -1,0 +1,6 @@
+{
+  "name": "Green Heaven Nursery",
+  "description": "Green Heaven Nursery in Kawaimari, Haibargaon, Nagaon, Assam — explore flower, fruit, ornamental, indoor, medicinal and vegetable plants, plus vermicompost.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
