@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /seller
+Disallow: /checkout
+
+Sitemap: https://green-heaven-nursery-nagaon-g1vspa0xf-green-heaven-nursery.vercel.app/sitemap.xml

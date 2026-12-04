@@ -21,6 +21,30 @@ import {
   StoreBannerConfig,
 } from '../config/storeConfig';
 import { isValidPhone } from '../lib/format';
+import {
+  auth,
+  db,
+  googleProvider,
+  signInWithPopup,
+  firebaseSignOut,
+  onAuthStateChanged,
+  doc,
+  getDocFromServer,
+  collection,
+  getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  where,
+  serverTimestamp,
+  Timestamp,
+  testConnection,
+  handleFirestoreError,
+  OperationType,
+  User,
+} from '../lib/firebase';
 
 export interface Toast {
   id: number;
@@ -42,10 +66,13 @@ export interface NurseryContextType {
   mode: 'storefront' | 'seller';
   setMode: (mode: 'storefront' | 'seller') => void;
 
-  // Seller access (client-side gate only)
+  // Seller access (Firebase Google Auth + Passcode Gate)
   isSellerAuthed: boolean;
+  firebaseUser: User | null;
+  isAuthReady: boolean;
   sellerLogin: (passcode: string) => boolean;
-  sellerLogout: () => void;
+  sellerLoginWithGoogle: (passcode: string) => Promise<{ ok: boolean; error?: string }>;
+  sellerLogout: () => Promise<void>;
 
   // Customer Account (persisted locally)
   customerUser: CustomerUser | null;
@@ -54,14 +81,21 @@ export interface NurseryContextType {
   isAuthModalOpen: boolean;
   setAuthModalOpen: (open: boolean) => void;
 
-  // Catalog
+  // Catalog (Public published products vs Complete Seller catalog)
   products: Product[];
+  allSellerProducts: Product[];
+  isCatalogLoading: boolean;
+  isCloudSynced: boolean;
   getProduct: (id: string) => Product | undefined;
-  addProduct: (p: Omit<Product, 'id' | 'rating' | 'reviewsCount'>) => void;
-  updateProduct: (id: string, patch: Partial<Product>) => void;
-  updateProductStock: (id: string, delta: number) => void;
-  updateProductPrice: (id: string, newPrice: number) => void;
-  deleteProduct: (id: string) => void;
+  addProduct: (p: Omit<Product, 'id' | 'rating' | 'reviewsCount'>) => Promise<boolean>;
+  updateProduct: (id: string, patch: Partial<Product>) => Promise<boolean>;
+  updateProductStock: (id: string, delta: number) => Promise<void>;
+  updateProductPrice: (id: string, newPrice: number) => Promise<void>;
+  toggleProductStatus: (id: string) => Promise<void>;
+  toggleProductAvailability: (id: string) => Promise<void>;
+  toggleProductFeatured: (id: string) => Promise<void>;
+  deleteProduct: (id: string) => Promise<boolean>;
+  seedInitialCatalogToCloud: () => Promise<void>;
 
   // Cart (derived fresh from catalog)
   cart: CartItem[];
@@ -115,13 +149,12 @@ export interface NurseryContextType {
   totalSales: number;
   activeOrdersCount: number;
 
-  resetToDefaults: () => void;
+  resetToDefaults: () => Promise<void>;
   loadDemoOrders: () => void;
 }
 
 const Ctx = createContext<NurseryContextType | undefined>(undefined);
 
-const K_PRODUCTS = 'ghn_catalog_v3';
 const K_ORDERS = 'ghn_orders_v3';
 const K_CART = 'ghn_cart_v3';
 const K_MINE = 'ghn_my_orders_v3';
@@ -149,34 +182,180 @@ function save(key: string, value: unknown, storage: Storage = localStorage) {
   }
 }
 
-function migrateCatalog(stored: Product[]): Product[] {
-  const map = new Map(INITIAL_PRODUCTS.map((p) => [p.id, p]));
-  return stored.map((p) => {
-    const base = map.get(p.id);
-    if (!base) return p;
-    return {
-      ...base,
-      ...p,
-      spaceTags: p.spaceTags ?? base.spaceTags,
-      wateringGuide: p.wateringGuide ?? base.wateringGuide,
-      potSize: p.potSize ?? base.potSize,
-      isBestseller: p.isBestseller ?? base.isBestseller,
-      isNewArrival: p.isNewArrival ?? base.isNewArrival,
-      isTrending: p.isTrending ?? base.isTrending,
-    };
-  });
+const BASE_PRODUCT_MAP = new Map(INITIAL_PRODUCTS.map((p) => [p.id, p]));
+
+function normalizeProductFromDoc(raw: Record<string, unknown>, docId: string): Product {
+  const base = BASE_PRODUCT_MAP.get(docId);
+  const createdAtVal =
+    raw.createdAt instanceof Timestamp
+      ? raw.createdAt.toDate().toISOString()
+      : typeof raw.createdAt === 'string'
+      ? raw.createdAt
+      : undefined;
+  const updatedAtVal =
+    raw.updatedAt instanceof Timestamp
+      ? raw.updatedAt.toDate().toISOString()
+      : typeof raw.updatedAt === 'string'
+      ? raw.updatedAt
+      : undefined;
+
+  const imagesArr = Array.isArray(raw.images)
+    ? (raw.images.filter((x) => typeof x === 'string' && x.length > 0) as string[])
+    : typeof raw.image === 'string' && raw.image
+    ? [raw.image]
+    : base?.image
+    ? [base.image]
+    : [];
+
+  const primaryImg =
+    typeof raw.image === 'string' && raw.image
+      ? raw.image
+      : imagesArr[0] || base?.image || '/images/monstera.jpg';
+
+  const stockNum = typeof raw.stock === 'number' ? raw.stock : base?.stock ?? 0;
+  const isAvailableBool =
+    typeof raw.isAvailable === 'boolean' ? raw.isAvailable : stockNum > 0;
+
+  return {
+    id: docId,
+    name: typeof raw.name === 'string' ? raw.name : base?.name ?? 'Nursery Plant',
+    category: (raw.category as Product['category']) || base?.category || 'Indoor Plants',
+    price: typeof raw.price === 'number' ? raw.price : base?.price ?? 250,
+    originalPrice:
+      typeof raw.originalPrice === 'number' && raw.originalPrice > ( Number(raw.price) || 0)
+        ? raw.originalPrice
+        : undefined,
+    stock: isAvailableBool ? stockNum : 0,
+    image: primaryImg,
+    images: imagesArr.length > 0 ? imagesArr : [primaryImg],
+    description:
+      typeof raw.description === 'string' ? raw.description : base?.description ?? '',
+    careLevel: (raw.careLevel as Product['careLevel']) || base?.careLevel || 'Easy',
+    sunlight: typeof raw.sunlight === 'string' ? raw.sunlight : base?.sunlight ?? 'Bright Indirect Light',
+    wateringGuide:
+      typeof raw.wateringGuide === 'string' ? raw.wateringGuide : base?.wateringGuide,
+    potSize: typeof raw.potSize === 'string' ? raw.potSize : base?.potSize,
+    badge: typeof raw.badge === 'string' ? raw.badge : undefined,
+    rating: typeof raw.rating === 'number' ? raw.rating : base?.rating ?? 0,
+    reviewsCount: typeof raw.reviewsCount === 'number' ? raw.reviewsCount : base?.reviewsCount ?? 0,
+    isSeasonal: typeof raw.isSeasonal === 'boolean' ? raw.isSeasonal : base?.isSeasonal,
+    isBestseller: typeof raw.isBestseller === 'boolean' ? raw.isBestseller : base?.isBestseller,
+    isNewArrival: typeof raw.isNewArrival === 'boolean' ? raw.isNewArrival : base?.isNewArrival,
+    isTrending: typeof raw.isTrending === 'boolean' ? raw.isTrending : base?.isTrending,
+    isService: typeof raw.isService === 'boolean' ? raw.isService : base?.isService,
+    spaceTags: base?.spaceTags ?? ['beginner-friendly'],
+    isAvailable: isAvailableBool,
+    isFeatured:
+      typeof raw.isFeatured === 'boolean'
+        ? raw.isFeatured
+        : Boolean(base?.isBestseller || base?.isSeasonal),
+    status: raw.status === 'draft' ? 'draft' : 'published',
+    authorId: typeof raw.authorId === 'string' ? raw.authorId : undefined,
+    createdAt: createdAtVal,
+    updatedAt: updatedAtVal,
+  };
+}
+
+/**
+ * Builds a clean Firestore document payload that strictly satisfies `isValidProduct`
+ * in `firestore.rules` (no undefined fields, only allowed keys, valid lengths and types).
+ */
+function buildFirestoreProductDoc(
+  p: Partial<Product> & { id: string; name: string; category: Product['category']; price: number; image: string },
+  authorId: string,
+  existingCreatedAt?: unknown
+): Record<string, unknown> {
+  const cleanPrice = Math.max(1, Math.min(1000000, Math.round(Number(p.price) || 1)));
+  const cleanStock = Math.max(0, Math.min(100000, Math.round(Number(p.stock) ?? 10)));
+  const primaryImage = (p.image || (p.images && p.images[0]) || '/images/monstera.jpg').slice(0, 449000);
+  const gallery = (p.images && p.images.length > 0 ? p.images : [primaryImage])
+    .filter((img) => typeof img === 'string' && img.length > 0 && img.length <= 450000)
+    .slice(0, 5);
+  if (gallery.length === 0) {
+    gallery.push(primaryImage);
+  }
+
+  const payload: Record<string, unknown> = {
+    id: p.id,
+    name: (p.name || 'Nursery Plant').trim().slice(0, 160),
+    category: p.category || 'Indoor Plants',
+    description: (
+      p.description ||
+      `${p.name} raised and acclimatized at Green Heaven Nursery, Kawaimari, Nagaon.`
+    )
+      .trim()
+      .slice(0, 2000),
+    price: cleanPrice,
+    stock: cleanStock,
+    isAvailable: typeof p.isAvailable === 'boolean' ? p.isAvailable : cleanStock > 0,
+    isFeatured: typeof p.isFeatured === 'boolean' ? p.isFeatured : Boolean(p.isBestseller || p.isSeasonal),
+    status: p.status === 'draft' ? 'draft' : 'published',
+    image: gallery[0],
+    images: gallery,
+    careLevel:
+      p.careLevel && ['Easy', 'Moderate', 'Low Maintenance'].includes(p.careLevel)
+        ? p.careLevel
+        : 'Easy',
+    sunlight: (p.sunlight || 'Bright Indirect Light').trim().slice(0, 120),
+    rating: typeof p.rating === 'number' ? Math.max(0, Math.min(5, p.rating)) : 0,
+    reviewsCount: typeof p.reviewsCount === 'number' ? Math.max(0, Math.round(p.reviewsCount)) : 0,
+    authorId,
+    createdAt: existingCreatedAt ?? serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (typeof p.originalPrice === 'number' && p.originalPrice >= cleanPrice && p.originalPrice <= 1000000) {
+    payload.originalPrice = Math.round(p.originalPrice);
+  }
+  if (typeof p.wateringGuide === 'string' && p.wateringGuide.trim().length > 0) {
+    payload.wateringGuide = p.wateringGuide.trim().slice(0, 240);
+  }
+  if (typeof p.potSize === 'string' && p.potSize.trim().length > 0) {
+    payload.potSize = p.potSize.trim().slice(0, 120);
+  }
+  if (typeof p.badge === 'string' && p.badge.trim().length > 0) {
+    payload.badge = p.badge.trim().slice(0, 60);
+  }
+  if (typeof p.isSeasonal === 'boolean') payload.isSeasonal = p.isSeasonal;
+  if (typeof p.isBestseller === 'boolean') payload.isBestseller = p.isBestseller;
+  if (typeof p.isNewArrival === 'boolean') payload.isNewArrival = p.isNewArrival;
+  if (typeof p.isTrending === 'boolean') payload.isTrending = p.isTrending;
+  if (typeof p.isService === 'boolean') payload.isService = p.isService;
+
+  return payload;
 }
 
 const now = () => new Date().toISOString();
+
+const NormalizedInitialProducts: Product[] = INITIAL_PRODUCTS.map((p) => ({
+  ...p,
+  images: p.images && p.images.length > 0 ? p.images : [p.image],
+  isAvailable: p.stock > 0,
+  isFeatured: Boolean(p.isBestseller || p.isSeasonal),
+  status: 'published',
+}));
 
 export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const route = useRoute();
   const mode: 'storefront' | 'seller' = route.path[0] === 'seller' ? 'seller' : 'storefront';
   const setMode = (m: 'storefront' | 'seller') => navigate(m === 'seller' ? '/seller' : '/');
 
-  const [products, setProducts] = useState<Product[]>(() =>
-    migrateCatalog(load(K_PRODUCTS, INITIAL_PRODUCTS))
+  // Firebase Auth & Firestore Cloud Catalog State
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isAuthReady, setIsAuthReady] = useState(false);
+  const [passcodeVerified, setPasscodeVerified] = useState<boolean>(() =>
+    load(K_SELLER, false, sessionStorage)
   );
+
+  // Cloud products from Firestore
+  const [cloudPublishedProducts, setCloudPublishedProducts] = useState<Product[] | null>(null);
+  const [cloudAllSellerProducts, setCloudAllSellerProducts] = useState<Product[] | null>(null);
+  const [rawProductDocMeta, setRawProductDocMeta] = useState<
+    Map<string, { authorId: string; createdAt: unknown }>
+  >(new Map());
+  const [isCatalogLoading, setIsCatalogLoading] = useState(true);
+  const [isCloudSynced, setIsCloudSynced] = useState(false);
+
   const [orders, setOrders] = useState<Order[]>(() => load<Order[]>(K_ORDERS, INITIAL_ORDERS));
   const [lines, setLines] = useState<StoredCartLine[]>(() => load(K_CART, []));
   const [myOrderIds, setMyOrderIds] = useState<string[]>(() => load(K_MINE, []));
@@ -197,11 +376,10 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isCartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [isAuthModalOpen, setAuthModalOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [isSellerAuthed, setSellerAuthed] = useState<boolean>(() =>
-    load(K_SELLER, false, sessionStorage)
-  );
 
-  useEffect(() => save(K_PRODUCTS, products), [products]);
+  // Seller is authenticated when passcode is verified AND Firebase user is signed in
+  const isSellerAuthed = Boolean(passcodeVerified && firebaseUser);
+
   useEffect(() => save(K_ORDERS, orders), [orders]);
   useEffect(() => save(K_CART, lines), [lines]);
   useEffect(() => save(K_MINE, myOrderIds), [myOrderIds]);
@@ -211,20 +389,119 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => save(K_CUSTOMER, customerUser), [customerUser]);
   useEffect(() => save(K_BANNERS, bannerConfig), [bannerConfig]);
 
+  // 1. Test Firestore connectivity & subscribe to Firebase Auth
   useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (!e.newValue) return;
-      try {
-        if (e.key === K_PRODUCTS) setProducts(migrateCatalog(JSON.parse(e.newValue)));
-        if (e.key === K_ORDERS) setOrders(JSON.parse(e.newValue));
-        if (e.key === K_BANNERS) setBannerConfig(JSON.parse(e.newValue));
-      } catch {
-        /* ignore */
-      }
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    testConnection();
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setIsAuthReady(true);
+    });
+    return () => unsubAuth();
   }, []);
+
+  // 2. Real-time Public Listener: All visitors across all browsers/devices get published products from Firestore
+  useEffect(() => {
+    const q = query(collection(db, 'products'), where('status', '==', 'published'));
+    const unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const docs: Product[] = [];
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          docs.push(normalizeProductFromDoc(data, docSnap.id));
+        });
+        // Sort newest created first, keeping stable order
+        docs.sort((a, b) => {
+          if (a.createdAt && b.createdAt && a.createdAt !== b.createdAt) {
+            return b.createdAt.localeCompare(a.createdAt);
+          }
+          return a.id.localeCompare(b.id);
+        });
+        setCloudPublishedProducts(docs);
+        setIsCloudSynced(true);
+        setIsCatalogLoading(false);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'products');
+        setIsCatalogLoading(false);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  // 3. Real-time Seller Listener: Authenticated sellers see ALL products (both 'published' and 'draft')
+  useEffect(() => {
+    if (!isSellerAuthed || !firebaseUser) {
+      setCloudAllSellerProducts(null);
+      return;
+    }
+    const unsub = onSnapshot(
+      collection(db, 'products'),
+      (snapshot) => {
+        const docs: Product[] = [];
+        const metaMap = new Map<string, { authorId: string; createdAt: unknown }>();
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+          metaMap.set(docSnap.id, {
+            authorId: typeof data.authorId === 'string' ? data.authorId : firebaseUser.uid,
+            createdAt: data.createdAt ?? serverTimestamp(),
+          });
+          docs.push(normalizeProductFromDoc(data, docSnap.id));
+        });
+        docs.sort((a, b) => {
+          if (a.createdAt && b.createdAt && a.createdAt !== b.createdAt) {
+            return b.createdAt.localeCompare(a.createdAt);
+          }
+          return a.id.localeCompare(b.id);
+        });
+        setRawProductDocMeta(metaMap);
+        setCloudAllSellerProducts(docs);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'products (seller)');
+      }
+    );
+    return () => unsub();
+  }, [isSellerAuthed, firebaseUser]);
+
+  /**
+   * Public products shown on storefront (`Home`, `Listing`, `Search`, `ProductPage`):
+   * - If Firestore has documents (or seller has initialized the catalog), use live published Firestore docs.
+   * - If Firestore is completely empty (before first seller cloud seed), fall back to NormalizedInitialProducts
+   *   so the storefront is never blank prior to first admin login.
+   */
+  const products: Product[] = useMemo(() => {
+    if (cloudAllSellerProducts !== null) {
+      if (cloudAllSellerProducts.length === 0) {
+        return NormalizedInitialProducts;
+      }
+      return cloudAllSellerProducts.filter((p) => p.status !== 'draft');
+    }
+    if (cloudPublishedProducts !== null && cloudPublishedProducts.length > 0) {
+      // Merge with baseline products if baseline hasn't been seeded yet, or return cloudPublishedProducts directly
+      const hasSeededBaseline = cloudPublishedProducts.some((p) => BASE_PRODUCT_MAP.has(p.id));
+      if (hasSeededBaseline) {
+        return cloudPublishedProducts;
+      }
+      // If seller added new products before baseline was seeded, include both new cloud products and baseline
+      const cloudIds = new Set(cloudPublishedProducts.map((p) => p.id));
+      return [
+        ...cloudPublishedProducts,
+        ...NormalizedInitialProducts.filter((p) => !cloudIds.has(p.id)),
+      ];
+    }
+    return NormalizedInitialProducts;
+  }, [cloudPublishedProducts, cloudAllSellerProducts]);
+
+  /**
+   * All products for the Seller Dashboard (includes both `published` and `draft` products):
+   */
+  const allSellerProducts: Product[] = useMemo(() => {
+    if (cloudAllSellerProducts !== null && cloudAllSellerProducts.length > 0) {
+      return cloudAllSellerProducts;
+    }
+    return products;
+  }, [cloudAllSellerProducts, products]);
 
   // ---- toasts
   const dismissToast = useCallback(
@@ -240,18 +517,121 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [dismissToast]
   );
 
-  // ---- seller gate
+  // ---- Seed initial 13 nursery products into Firestore `/products`
+  const seedProductsForAdmin = useCallback(async (uid: string) => {
+    try {
+      const existingSnap = await getDocs(collection(db, 'products'));
+      if (existingSnap.empty) {
+        for (const item of NormalizedInitialProducts) {
+          const docPayload = buildFirestoreProductDoc(
+            {
+              ...item,
+              isAvailable: item.stock > 0,
+              isFeatured: Boolean(item.isBestseller || item.isSeasonal),
+              status: 'published',
+            },
+            uid
+          );
+          await setDoc(doc(db, 'products', item.id), docPayload);
+        }
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'products (seed)');
+    }
+  }, []);
+
+  const seedInitialCatalogToCloud = useCallback(async () => {
+    if (!auth.currentUser) {
+      pushToast({ message: 'Please sign in as Seller to sync catalog to cloud database.' });
+      return;
+    }
+    try {
+      for (const item of NormalizedInitialProducts) {
+        const meta = rawProductDocMeta.get(item.id);
+        const docPayload = buildFirestoreProductDoc(
+          {
+            ...item,
+            isAvailable: item.stock > 0,
+            isFeatured: Boolean(item.isBestseller || item.isSeasonal),
+            status: 'published',
+          },
+          meta?.authorId || auth.currentUser.uid,
+          meta?.createdAt
+        );
+        await setDoc(doc(db, 'products', item.id), docPayload);
+      }
+      pushToast({ message: 'Synced all 13 default nursery products to cloud database!' });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'products');
+      pushToast({ message: 'Could not sync default catalog to cloud database.' });
+    }
+  }, [pushToast, rawProductDocMeta]);
+
+  // ---- Seller authentication (Google Auth + Passcode registration in /admins/{uid})
   const sellerLogin = (passcode: string) => {
-    const ok = passcode === SELLER_PASSCODE;
+    const ok = passcode.trim() === SELLER_PASSCODE;
     if (ok) {
-      setSellerAuthed(true);
+      setPasscodeVerified(true);
       save(K_SELLER, true, sessionStorage);
     }
     return ok;
   };
-  const sellerLogout = () => {
-    setSellerAuthed(false);
+
+  const sellerLoginWithGoogle = async (
+    passcode: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (passcode.trim() !== SELLER_PASSCODE) {
+      return { ok: false, error: 'Incorrect seller passcode. Access denied.' };
+    }
+
+    try {
+      let user = auth.currentUser;
+      if (!user) {
+        const cred = await signInWithPopup(auth, googleProvider);
+        user = cred.user;
+      }
+
+      if (!user.email) {
+        return { ok: false, error: 'Google account must have a verified email address.' };
+      }
+
+      // If user is not the primary owner email, register their UID in `/admins/{uid}` using the verified passcode
+      if (user.email !== 'abhiraj48411@gmail.com') {
+        const adminDocRef = doc(db, 'admins', user.uid);
+        const existingAdmin = await getDocFromServer(adminDocRef);
+        if (!existingAdmin.exists()) {
+          await setDoc(adminDocRef, {
+            uid: user.uid,
+            email: user.email,
+            accessKey: SELLER_PASSCODE,
+            createdAt: serverTimestamp(),
+          });
+        }
+      }
+
+      setPasscodeVerified(true);
+      save(K_SELLER, true, sessionStorage);
+
+      // Seed baseline nursery catalog into Firestore if collection is currently empty
+      await seedProductsForAdmin(user.uid);
+
+      pushToast({ message: `Signed in to Seller Hub as ${user.email}` });
+      return { ok: true };
+    } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : 'Failed to authenticate with Google.';
+      return { ok: false, error: msg };
+    }
+  };
+
+  const sellerLogout = async () => {
+    setPasscodeVerified(false);
     sessionStorage.removeItem(K_SELLER);
+    try {
+      await firebaseSignOut(auth);
+    } catch {
+      /* ignore */
+    }
     navigate('/');
   };
 
@@ -266,29 +646,192 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     pushToast({ message: 'Signed out of customer profile' });
   };
 
-  // ---- catalog
-  const getProduct = useCallback((id: string) => products.find((p) => p.id === id), [products]);
+  // ---- catalog CRUD (persisted directly in shared Firestore database)
+  const getProduct = useCallback(
+    (id: string) =>
+      products.find((p) => p.id === id) || allSellerProducts.find((p) => p.id === id),
+    [products, allSellerProducts]
+  );
 
-  const addProduct: NurseryContextType['addProduct'] = (data) =>
-    setProducts((prev) => [
-      { ...data, id: `prod-${Date.now()}`, rating: 0, reviewsCount: 0, isNewArrival: true },
-      ...prev,
-    ]);
-  const updateProduct: NurseryContextType['updateProduct'] = (id, patch) =>
-    setProducts((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, ...patch } : p))
+  const ensureBaselineDocInCloud = async (id: string): Promise<{ authorId: string; createdAt: unknown } | null> => {
+    const existingMeta = rawProductDocMeta.get(id);
+    if (existingMeta) return existingMeta;
+    const user = auth.currentUser;
+    if (!user) return null;
+
+    const target = allSellerProducts.find((p) => p.id === id) || BASE_PRODUCT_MAP.get(id);
+    if (!target) return null;
+
+    const payload = buildFirestoreProductDoc(
+      {
+        ...target,
+        id,
+        isAvailable: target.isAvailable ?? target.stock > 0,
+        isFeatured: target.isFeatured ?? Boolean(target.isBestseller || target.isSeasonal),
+        status: target.status ?? 'published',
+      },
+      user.uid
     );
-  const updateProductStock = (id: string, delta: number) =>
-    setProducts((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, stock: Math.max(0, p.stock + delta) } : p))
-    );
-  const updateProductPrice = (id: string, price: number) =>
-    setProducts((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, price: Math.max(1, price) } : p))
-    );
-  const deleteProduct = (id: string) => {
-    setProducts((prev) => prev.filter((p) => p.id !== id));
-    setLines((prev) => prev.filter((l) => l.productId !== id));
+    await setDoc(doc(db, 'products', id), payload);
+    const snap = await getDocFromServer(doc(db, 'products', id));
+    const d = snap.data();
+    return {
+      authorId: typeof d?.authorId === 'string' ? d.authorId : user.uid,
+      createdAt: d?.createdAt ?? serverTimestamp(),
+    };
+  };
+
+  const addProduct: NurseryContextType['addProduct'] = async (data) => {
+    const user = auth.currentUser;
+    if (!user) {
+      pushToast({ message: 'Please sign in to Seller Hub with Google to publish products.' });
+      return false;
+    }
+    const newId = `prod-${Date.now()}`;
+    try {
+      // Ensure baseline catalog is seeded before adding so all 13 default products remain in Firestore too
+      await seedProductsForAdmin(user.uid);
+
+      const docPayload = buildFirestoreProductDoc(
+        {
+          ...data,
+          id: newId,
+          rating: 0,
+          reviewsCount: 0,
+          isNewArrival: true,
+          isAvailable: data.isAvailable ?? data.stock > 0,
+          isFeatured: data.isFeatured ?? false,
+          status: data.status ?? 'published',
+        },
+        user.uid
+      );
+      await setDoc(doc(db, 'products', newId), docPayload);
+      return true;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `products/${newId}`);
+      pushToast({ message: 'Failed to save product to cloud database.' });
+      return false;
+    }
+  };
+
+  const updateProduct: NurseryContextType['updateProduct'] = async (id, patch) => {
+    const user = auth.currentUser;
+    if (!user) {
+      pushToast({ message: 'Please sign in to Seller Hub to update products.' });
+      return false;
+    }
+    const current = allSellerProducts.find((p) => p.id === id);
+    if (!current) return false;
+
+    try {
+      const meta = await ensureBaselineDocInCloud(id);
+      const merged: Product = {
+        ...current,
+        ...patch,
+        id,
+      };
+      const docPayload = buildFirestoreProductDoc(
+        merged,
+        meta?.authorId || user.uid,
+        meta?.createdAt
+      );
+      await setDoc(doc(db, 'products', id), docPayload);
+      return true;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `products/${id}`);
+      pushToast({ message: 'Failed to update product in cloud database.' });
+      return false;
+    }
+  };
+
+  const updateProductStock = async (id: string, delta: number) => {
+    const current = allSellerProducts.find((p) => p.id === id);
+    if (!current) return;
+    const nextStock = Math.max(0, current.stock + delta);
+    await updateProduct(id, {
+      stock: nextStock,
+      isAvailable: nextStock > 0,
+    });
+  };
+
+  const updateProductPrice = async (id: string, price: number) => {
+    const current = allSellerProducts.find((p) => p.id === id);
+    if (!current) return;
+    const nextPrice = Math.max(1, price);
+    const patch: Partial<Product> = { price: nextPrice };
+    if (current.originalPrice && current.originalPrice < nextPrice) {
+      patch.originalPrice = nextPrice;
+    }
+    await updateProduct(id, patch);
+  };
+
+  const toggleProductStatus = async (id: string) => {
+    const current = allSellerProducts.find((p) => p.id === id);
+    if (!current) return;
+    const nextStatus = current.status === 'draft' ? 'published' : 'draft';
+    const ok = await updateProduct(id, { status: nextStatus });
+    if (ok) {
+      pushToast({
+        message:
+          nextStatus === 'published'
+            ? `Published "${current.name}" to public storefront`
+            : `Unpublished "${current.name}" (moved to Drafts)`,
+      });
+    }
+  };
+
+  const toggleProductAvailability = async (id: string) => {
+    const current = allSellerProducts.find((p) => p.id === id);
+    if (!current) return;
+    const currentAvail = current.isAvailable ?? current.stock > 0;
+    const nextAvail = !currentAvail;
+    const nextStock = nextAvail ? Math.max(1, current.stock || 10) : 0;
+    const ok = await updateProduct(id, {
+      isAvailable: nextAvail,
+      stock: nextStock,
+    });
+    if (ok) {
+      pushToast({
+        message: nextAvail
+          ? `Marked "${current.name}" as Available (${nextStock} in stock)`
+          : `Marked "${current.name}" as Out of Stock / Unavailable`,
+      });
+    }
+  };
+
+  const toggleProductFeatured = async (id: string) => {
+    const current = allSellerProducts.find((p) => p.id === id);
+    if (!current) return;
+    const nextFeatured = !current.isFeatured;
+    const ok = await updateProduct(id, {
+      isFeatured: nextFeatured,
+      isBestseller: nextFeatured,
+    });
+    if (ok) {
+      pushToast({
+        message: nextFeatured
+          ? `Featured "${current.name}" on homepage`
+          : `Removed "${current.name}" from featured plants`,
+      });
+    }
+  };
+
+  const deleteProduct = async (id: string): Promise<boolean> => {
+    const user = auth.currentUser;
+    if (!user) {
+      pushToast({ message: 'Please sign in to Seller Hub to delete products.' });
+      return false;
+    }
+    try {
+      await seedProductsForAdmin(user.uid);
+      await deleteDoc(doc(db, 'products', id));
+      setLines((prev) => prev.filter((l) => l.productId !== id));
+      return true;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `products/${id}`);
+      pushToast({ message: 'Failed to delete product from cloud database.' });
+      return false;
+    }
   };
 
   // ---- wishlist
@@ -317,7 +860,9 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // ---- recently viewed & recent searches
   const recordProductView = useCallback((productId: string) => {
-    setRecentlyViewedIds((prev) => [productId, ...prev.filter((id) => id !== productId)].slice(0, 8));
+    setRecentlyViewedIds((prev) =>
+      [productId, ...prev.filter((id) => id !== productId)].slice(0, 8)
+    );
   }, []);
 
   const addRecentSearch = useCallback((term: string) => {
@@ -462,12 +1007,16 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       timeline: [{ status: 'Pending', at: now(), note: 'Order placed by customer' }],
     };
 
-    setProducts((prev) =>
-      prev.map((p) => {
-        const it = items.find((i) => i.productId === p.id);
-        return it ? { ...p, stock: Math.max(0, p.stock - it.quantity) } : p;
-      })
-    );
+    // If seller is authenticated in this session, also decrement cloud stock
+    if (auth.currentUser && isSellerAuthed) {
+      for (const it of items) {
+        const p = allSellerProducts.find((x) => x.id === it.productId);
+        if (p) {
+          void updateProductStock(p.id, -it.quantity);
+        }
+      }
+    }
+
     setOrders((prev) => [order, ...prev]);
     setMyOrderIds((prev) => [order.id, ...prev]);
     setLines((prev) =>
@@ -500,12 +1049,6 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   ) => {
     const o = orders.find((x) => x.id === id);
     if (!o || o.status === 'Cancelled' || o.status === 'Delivered') return;
-    setProducts((prev) =>
-      prev.map((p) => {
-        const it = o.items.find((i) => i.productId === p.id);
-        return it ? { ...p, stock: p.stock + it.quantity } : p;
-      })
-    );
     transition(id, { cancelReason: reason, cancelledBy: by }, 'Cancelled', reason);
   };
 
@@ -520,8 +1063,8 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const markOrderDelivered = (id: string) =>
     transition(id, {}, 'Delivered', 'Delivered to customer');
 
-  const resetToDefaults = () => {
-    setProducts(INITIAL_PRODUCTS);
+  const resetToDefaults = async () => {
+    await seedInitialCatalogToCloud();
     setOrders(INITIAL_ORDERS);
     setLines([]);
     setMyOrderIds([]);
@@ -551,7 +1094,10 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         mode,
         setMode,
         isSellerAuthed,
+        firebaseUser,
+        isAuthReady,
         sellerLogin,
+        sellerLoginWithGoogle,
         sellerLogout,
         customerUser,
         customerLogin,
@@ -559,12 +1105,19 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         isAuthModalOpen,
         setAuthModalOpen,
         products,
+        allSellerProducts,
+        isCatalogLoading,
+        isCloudSynced,
         getProduct,
         addProduct,
         updateProduct,
         updateProductStock,
         updateProductPrice,
+        toggleProductStatus,
+        toggleProductAvailability,
+        toggleProductFeatured,
         deleteProduct,
+        seedInitialCatalogToCloud,
         cart,
         addToCart,
         removeFromCart,

@@ -1,0 +1,332 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny Catch-All)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'abhiraj48411@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+        'id',
+        'name',
+        'category',
+        'description',
+        'price',
+        'stock',
+        'isAvailable',
+        'isFeatured',
+        'status',
+        'image',
+        'images',
+        'careLevel',
+        'sunlight',
+        'rating',
+        'reviewsCount',
+        'authorId',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'name',
+        'category',
+        'description',
+        'price',
+        'originalPrice',
+        'stock',
+        'isAvailable',
+        'isFeatured',
+        'status',
+        'image',
+        'images',
+        'careLevel',
+        'sunlight',
+        'wateringGuide',
+        'potSize',
+        'badge',
+        'rating',
+        'reviewsCount',
+        'isSeasonal',
+        'isBestseller',
+        'isNewArrival',
+        'isTrending',
+        'isService',
+        'authorId',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+      data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+      data.category in [
+        'Indoor Plants',
+        'Outdoor Plants',
+        'Fruit Plants',
+        'Palm Trees',
+        'Decorative Plants',
+        'Soil & Fertilizers',
+        'Gardening Services'
+      ] &&
+      data.description is string && data.description.size() >= 1 && data.description.size() <= 2000 &&
+      data.price is number && data.price > 0 && data.price <= 1000000 &&
+      (!('originalPrice' in data) || (data.originalPrice is number && data.originalPrice >= data.price && data.originalPrice <= 1000000)) &&
+      data.stock is number && data.stock >= 0 && data.stock <= 100000 &&
+      data.isAvailable is bool &&
+      data.isFeatured is bool &&
+      data.status is string && data.status.size() >= 5 && data.status.size() <= 20 &&
+      data.status in ['published', 'draft'] &&
+      data.image is string && data.image.size() >= 1 && data.image.size() <= 450000 &&
+      data.images is list && data.images.size() >= 1 && data.images.size() <= 5 &&
+      data.images[0] is string && data.images[0].size() >= 1 && data.images[0].size() <= 450000 &&
+      data.careLevel is string && data.careLevel.size() >= 4 && data.careLevel.size() <= 30 &&
+      data.careLevel in ['Easy', 'Moderate', 'Low Maintenance'] &&
+      data.sunlight is string && data.sunlight.size() >= 1 && data.sunlight.size() <= 120 &&
+      (!('wateringGuide' in data) || (data.wateringGuide is string && data.wateringGuide.size() <= 240)) &&
+      (!('potSize' in data) || (data.potSize is string && data.potSize.size() <= 120)) &&
+      (!('badge' in data) || (data.badge is string && data.badge.size() <= 60)) &&
+      data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+      data.reviewsCount is number && data.reviewsCount >= 0 && data.reviewsCount <= 1000000 &&
+      (!('isSeasonal' in data) || data.isSeasonal is bool) &&
+      (!('isBestseller' in data) || data.isBestseller is bool) &&
+      (!('isNewArrival' in data) || data.isNewArrival is bool) &&
+      (!('isTrending' in data) || data.isTrending is bool) &&
+      (!('isService' in data) || data.isService is bool) &&
+      isValidId(data.authorId) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+        'id',
+        'customerId',
+        'customerName',
+        'customerPhone',
+        'customerAddress',
+        'itemsSummary',
+        'itemsCount',
+        'primaryItemName',
+        'primaryItemImage',
+        'subtotal',
+        'deliveryFee',
+        'total',
+        'deliveryType',
+        'paymentMethod',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'customerId',
+        'customerName',
+        'customerPhone',
+        'customerAddress',
+        'pincode',
+        'itemsSummary',
+        'itemsCount',
+        'primaryItemName',
+        'primaryItemImage',
+        'subtotal',
+        'deliveryFee',
+        'total',
+        'deliveryType',
+        'paymentMethod',
+        'upiRefNumber',
+        'status',
+        'cancelReason',
+        'cancelledBy',
+        'trackingNumber',
+        'notes',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      isValidId(data.customerId) &&
+      data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120 &&
+      data.customerPhone is string && data.customerPhone.size() == 10 && data.customerPhone.matches('^[6-9][0-9]{9}$') &&
+      data.customerAddress is string && data.customerAddress.size() >= 5 && data.customerAddress.size() <= 500 &&
+      (!('pincode' in data) || (data.pincode is string && data.pincode.size() <= 10)) &&
+      data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 2000 &&
+      data.itemsCount is number && data.itemsCount >= 1 && data.itemsCount <= 1000 &&
+      data.primaryItemName is string && data.primaryItemName.size() >= 1 && data.primaryItemName.size() <= 160 &&
+      data.primaryItemImage is string && data.primaryItemImage.size() >= 1 && data.primaryItemImage.size() <= 450000 &&
+      data.subtotal is number && data.subtotal > 0 && data.subtotal <= 10000000 &&
+      data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 50000 &&
+      data.total is number && data.total == data.subtotal + data.deliveryFee &&
+      data.deliveryType is string && data.deliveryType.size() >= 5 && data.deliveryType.size() <= 60 &&
+      data.deliveryType in [
+        'Nursery Pickup (Kawaimari)',
+        'Local Delivery (Nagaon)',
+        'Express Courier (Assam)'
+      ] &&
+      data.paymentMethod is string && data.paymentMethod.size() == 3 && data.paymentMethod == 'UPI' &&
+      (!('upiRefNumber' in data) || (data.upiRefNumber is string && data.upiRefNumber.size() <= 60)) &&
+      data.status is string && data.status.size() >= 5 && data.status.size() <= 30 &&
+      data.status in ['Pending', 'Ready to Ship', 'Shipped', 'Delivered', 'Cancelled'] &&
+      (!('cancelReason' in data) || (data.cancelReason is string && data.cancelReason.size() <= 300)) &&
+      (!('cancelledBy' in data) || (data.cancelledBy is string && data.cancelledBy.size() <= 20 && data.cancelledBy in ['customer', 'seller'])) &&
+      (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 80)) &&
+      (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'email', 'accessKey', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'accessKey', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.accessKey is string && data.accessKey.size() == 11 && data.accessKey == 'greenheaven' &&
+        data.createdAt is timestamp;
+    }
+
+    // 4. Collection Match Blocks
+    // Collection: /admins/{adminId}
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(adminId) &&
+        adminId == request.auth.uid &&
+        isValidAdmin(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(adminId) && request.auth.uid == adminId;
+    }
+
+    // Collection: /products/{productId}
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().id == productId &&
+        incoming().authorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerifiedUser() &&
+        isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name',
+          'category',
+          'description',
+          'price',
+          'originalPrice',
+          'stock',
+          'isAvailable',
+          'isFeatured',
+          'status',
+          'image',
+          'images',
+          'careLevel',
+          'sunlight',
+          'wateringGuide',
+          'potSize',
+          'badge',
+          'isSeasonal',
+          'isBestseller',
+          'isNewArrival',
+          'isTrending',
+          'isService',
+          'updatedAt'
+        ]) &&
+        isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(productId) && isAdmin();
+    }
+
+    // Collection: /orders/{orderId}
+    match /orders/{orderId} {
+      allow get: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() &&
+        (existing().customerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().id == orderId &&
+        incoming().customerId == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Customer cancelling their own Pending order or updating UTR
+          (
+            existing().customerId == request.auth.uid &&
+            existing().status == 'Pending' &&
+            (
+              (
+                incoming().status == 'Cancelled' &&
+                incoming().cancelledBy == 'customer' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancelReason', 'cancelledBy', 'updatedAt'])
+              ) ||
+              (
+                incoming().status == 'Pending' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['upiRefNumber', 'updatedAt'])
+              )
+            )
+          ) ||
+          // Action 2: Admin updating order lifecycle status, tracking, or cancellation
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'cancelReason',
+              'cancelledBy',
+              'trackingNumber',
+              'upiRefNumber',
+              'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+    }
+  }
+}

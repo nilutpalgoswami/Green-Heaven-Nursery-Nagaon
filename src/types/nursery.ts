@@ -52,6 +52,13 @@ export interface Product {
   spaceTags?: SpaceTag[];
   /** Services (e.g. garden visit) are not shipped. */
   isService?: boolean;
+  /** Cloud catalog availability & visibility fields */
+  isAvailable?: boolean;
+  isFeatured?: boolean;
+  status?: 'published' | 'draft';
+  authorId?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 /** Cart is stored as ids + quantities so price/stock are always read fresh from the catalog. */

@@ -19,6 +19,7 @@ export const SellerSettings: React.FC = () => {
     useNursery();
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
+  const [confirmingReset, setConfirmingReset] = useState(false);
 
   const [announcementText, setAnnouncementText] = useState(bannerConfig.announcementText);
   const [promoTitle, setPromoTitle] = useState(bannerConfig.promoTitle);
@@ -44,33 +45,31 @@ export const SellerSettings: React.FC = () => {
     pushToast({ message: 'Storefront announcement & promotional banner updated' });
   };
 
-  const handleReset = () => {
-    if (window.confirm('Reset catalog, banners, and orders to the default nursery state?')) {
-      resetToDefaults();
-      setAnnouncementText(STORE_CONFIG.defaultBanners.announcementText);
-      setPromoTitle(STORE_CONFIG.defaultBanners.promoTitle);
-      setPromoSubtitle(STORE_CONFIG.defaultBanners.promoSubtitle);
-      setPromoCtaLabel(STORE_CONFIG.defaultBanners.promoCtaLabel);
-      setPromoCtaLink(STORE_CONFIG.defaultBanners.promoCtaLink);
-      setResetSuccess(true);
-      setTimeout(() => setResetSuccess(false), 2500);
-    }
+  const handleConfirmReset = async () => {
+    await resetToDefaults();
+    setAnnouncementText(STORE_CONFIG.defaultBanners.announcementText);
+    setPromoTitle(STORE_CONFIG.defaultBanners.promoTitle);
+    setPromoSubtitle(STORE_CONFIG.defaultBanners.promoSubtitle);
+    setPromoCtaLabel(STORE_CONFIG.defaultBanners.promoCtaLabel);
+    setPromoCtaLink(STORE_CONFIG.defaultBanners.promoCtaLink);
+    setConfirmingReset(false);
+    setResetSuccess(true);
+    setTimeout(() => setResetSuccess(false), 2500);
   };
 
   return (
     <div className="space-y-6 max-w-4xl">
-      {/* Transparent Architecture & Verification Notice */}
-      <div className="bg-[#FEF3C7] border border-[#B45309]/30 p-4 rounded-[12px] flex items-start gap-3 text-xs text-[#181C18]">
-        <Info className="w-4 h-4 text-[#B45309] shrink-0 mt-0.5" />
+      {/* Cloud Catalogue & Manual UPI Verification Notice */}
+      <div className="bg-[#E8F5E9] border border-[#348E38]/30 p-4 rounded-[12px] flex items-start gap-3 text-xs text-[#181C18]">
+        <Info className="w-4 h-4 text-[#1B4332] shrink-0 mt-0.5" />
         <div className="space-y-1">
-          <div className="font-bold text-[#B45309]">
-            Browser-Persisted Store &amp; Manual UPI Verification Mode
+          <div className="font-bold text-[#0F4229]">
+            Live Firebase Firestore Cloud Catalogue &amp; Manual UPI Verification
           </div>
           <p className="text-[#525B54] leading-relaxed">
-            Orders, catalog changes, and banner settings are stored locally in browser{' '}
-            <code>localStorage</code> (with cross-tab sync). Customer UPI payments to{' '}
-            <strong>{UPI_VPA}</strong> are verified manually by checking your Google Pay Business
-            app / UTR reference before clicking &ldquo;Accept&rdquo; on pending orders.
+            Product catalogue changes, uploaded plant photos, prices, stock levels, and publish/draft status are stored in the shared{' '}
+            <strong>Firebase Firestore Cloud Database</strong> so every customer across every device and browser receives live updates immediately. Customer UPI payments to{' '}
+            <strong>{UPI_VPA}</strong> are verified manually in your Google Pay Business app before clicking &ldquo;Accept&rdquo; on pending orders.
           </p>
         </div>
       </div>
@@ -280,7 +279,7 @@ export const SellerSettings: React.FC = () => {
             Reset local browser storage back to the initial 13 nursery items and sample orders.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={loadDemoOrders}
@@ -288,14 +287,33 @@ export const SellerSettings: React.FC = () => {
           >
             Load Sample Orders
           </button>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="px-4 py-2 bg-[#FEE2E2] hover:bg-[#FEE2E2]/80 text-[#B91C1C] rounded-[8px] text-xs font-semibold flex items-center gap-1.5"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Store Data</span>
-          </button>
+          {!confirmingReset ? (
+            <button
+              type="button"
+              onClick={() => setConfirmingReset(true)}
+              className="px-4 py-2 bg-[#FEE2E2] hover:bg-[#FEE2E2]/80 text-[#B91C1C] rounded-[8px] text-xs font-semibold flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Store Data</span>
+            </button>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleConfirmReset()}
+                className="px-3.5 py-2 bg-[#B91C1C] text-white rounded-[8px] text-xs font-semibold"
+              >
+                Confirm Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingReset(false)}
+                className="px-3 py-2 bg-white border border-[#E4E8E5] text-[#181C18] rounded-[8px] text-xs font-semibold"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
       </div>
 

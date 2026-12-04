@@ -139,18 +139,25 @@ export const SellerSidebar: React.FC<{
 
       {/* Footer: Quick toggle back to Customer Storefront */}
       <div className="p-4 border-t border-[#1B4332]/80 bg-[#07160E] space-y-2">
-        <div className="text-[11px] text-stone-400 leading-snug">
-          Signed in as seller
+        <div className="text-[11px] text-stone-400 leading-snug truncate">
+          {firebaseUser?.email ? `Signed in: ${firebaseUser.email}` : 'Signed in as seller'}
         </div>
 
         <button
+          type="button"
           onClick={() => setMode('storefront')}
           className="w-full py-2.5 px-3 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-sm"
         >
           <Store className="w-4 h-4 text-emerald-300" />
           <span>View Customer Storefront</span>
         </button>
-        <button onClick={sellerLogout} className="w-full py-2 text-[11px] text-stone-400 hover:text-white">Sign out</button>
+        <button
+          type="button"
+          onClick={() => void sellerLogout()}
+          className="w-full py-2 text-[11px] text-stone-400 hover:text-white"
+        >
+          Sign out
+        </button>
       </div>
     </aside>
   );

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -12,6 +12,7 @@ import {
   Phone,
   Plus,
   Scissors,
+  Search,
   Shovel,
   Sprout,
   Trees,
@@ -28,25 +29,62 @@ import { STORE_CONFIG } from '../config/storeConfig';
 const HERO_SLIDES = [
   {
     id: 1,
-    badge: 'Kawaimari · Haibargaon · Nagaon, Assam',
-    title: 'Make Your Home Like Garden',
+    badge: 'Kawaimari · Haibargaon · Nagaon, Assam (PIN 782002)',
+    title: 'Healthy Live Plants & Organic Nursery Care in Nagaon',
     subtitle:
-      'Premium Flower, Fruit, Ornamental, Indoor, Medicinal & Vegetable Plants raised with care at Green Heaven Nursery.',
-    image:
-      'https://images.unsplash.com/photo-1585320806297-9794b3e4eeae?auto=format&fit=crop&w=1920&q=90',
-    ctaPrimary: { label: 'Explore Plants', to: '/search' },
-    ctaSecondary: { label: 'Get A Free Quote', href: '#quote-section' },
+      'Shop Flower, Fruit, Ornamental, Indoor, Medicinal & Vegetable Plants alongside pure earthworm Vermicompost — raised and acclimatized at Green Heaven Nursery.',
+    image: '/images/flower_plants.jpg',
+    ctaPrimary: { label: 'Browse Plant Catalogue', to: '/search' },
+    ctaSecondary: { label: 'Enquire / Bulk Quote', href: '#quote-section' },
   },
   {
     id: 2,
-    badge: '100% Assam-Acclimatized Live Plants & Organic Vermicompost',
-    title: 'Create Your Own Small Garden At Home',
+    badge: 'Assam-Acclimatized Saplings & Pure Earthworm Vermicompost',
+    title: 'From GI-Tagged Assam Kaji Nemu to Lush Indoor Foliage',
     subtitle:
-      'From GI-Tagged Assam Kaji Nemu and Hybrid Mango Saplings to air-purifying indoor foliage and pure earthworm vermicompost.',
-    image:
-      'https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?auto=format&fit=crop&w=1920&q=90',
-    ctaPrimary: { label: 'Shop Catalog', to: '/search' },
-    ctaSecondary: { label: 'Our Services', href: '#services-section' },
+      'Direct nursery-gate pricing, local delivery across Nagaon, nursery pickup at Kawaimari, and UPI prepaid checkout.',
+    image: '/images/fruit_plants.jpg',
+    ctaPrimary: { label: 'Shop Fruit & Indoor Plants', to: '/search' },
+    ctaSecondary: { label: 'Our Gardening Services', href: '#services-section' },
+  },
+];
+
+const FEATURED_CATEGORY_CARDS = [
+  {
+    title: 'Indoor Plants',
+    subtitle: 'Monstera, Snake Plant & Air-Purifying Foliage',
+    image: '/images/indoor_plants.jpg',
+    to: '/search?cat=Indoor%20Plants',
+  },
+  {
+    title: 'Outdoor & Flower Plants',
+    subtitle: 'Grafted Hibiscus, Rose, Jasmine & Seasonal Blooms',
+    image: '/images/flower_plants.jpg',
+    to: '/search?cat=Outdoor%20Plants',
+  },
+  {
+    title: 'Fruit Plants',
+    subtitle: 'GI-Tagged Assam Kaji Nemu & Grafted Orchard Saplings',
+    image: '/images/kaji_nemu.jpg',
+    to: '/search?cat=Fruit%20Plants',
+  },
+  {
+    title: 'Palm Trees',
+    subtitle: 'Lush Areca Palms & Architectural Landscape Palms',
+    image: '/images/areca_palm.jpg',
+    to: '/search?cat=Palm%20Trees',
+  },
+  {
+    title: 'Decorative & Sacred Herbs',
+    subtitle: 'Krishna Tulsi, Crotons & Variegated Shrubs',
+    image: '/images/tulsi.jpg',
+    to: '/search?cat=Decorative%20Plants',
+  },
+  {
+    title: 'Soil & Vermicompost',
+    subtitle: 'Earthworm Vermicompost & Potting Nutrition',
+    image: '/images/vermicompost.jpg',
+    to: '/search?cat=Soil%20%26%20Fertilizers',
   },
 ];
 
@@ -56,8 +94,7 @@ const GARDENER_SERVICES = [
     title: 'Landscaping & Lawn Design',
     description:
       'Complete residential and commercial garden landscaping in Nagaon with ornamental plants, palms, and lush lawn turf.',
-    image:
-      'https://images.unsplash.com/photo-1558904541-efa843a96f01?auto=format&fit=crop&w=1200&q=85',
+    image: '/images/ornamental_plants.jpg',
     icon: Trees,
     link: '/search?cat=Gardening%20Services',
   },
@@ -66,147 +103,96 @@ const GARDENER_SERVICES = [
     title: 'Pruning & Canopy Care',
     description:
       'Professional pruning, shaping, and seasonal maintenance for flowering shrubs, hedges, and fruit trees.',
-    image:
-      'https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&w=1200&q=85',
+    image: '/images/hibiscus.jpg',
     icon: Scissors,
     link: '/search?cat=Gardening%20Services',
   },
   {
     id: 'irrigation',
-    title: 'Irrigation & Potting Soil Prep',
+    title: 'Potting Mix & Soil Preparation',
     description:
       'Proper drainage setup, repotting, and nutrient-rich soil preparation enriched with our pure organic vermicompost.',
-    image:
-      'https://images.unsplash.com/photo-1523348837708-15d4a09cfac2?auto=format&fit=crop&w=1200&q=85',
+    image: '/images/vermicompost.jpg',
     icon: Droplets,
     link: '/search?cat=Soil%20%26%20Fertilizers',
   },
   {
     id: 'maintenance',
-    title: 'Garden Maintenance',
+    title: 'Home Garden Maintenance',
     description:
       'Routine home garden checkups, organic pest protection, and seasonal flower bed replenishment across Nagaon.',
-    image:
-      'https://images.unsplash.com/photo-1592150621744-aca64f48394a?auto=format&fit=crop&w=1200&q=85',
+    image: '/images/flower_plants.jpg',
     icon: Shovel,
     link: '/search?cat=Gardening%20Services',
   },
   {
     id: 'vermicompost',
-    title: 'Organic Vermicompost & Nutrition',
+    title: 'Organic Vermicompost Supply',
     description:
-      '100% natural earthworm vermicompost produced at our nursery to boost root vigor, flowering, and fruit yield.',
-    image:
-      'https://images.unsplash.com/photo-1589923188900-85dae523342b?auto=format&fit=crop&w=1200&q=85',
+      'Natural earthworm vermicompost produced at our nursery to boost root vigor, flowering, and fruit yield.',
+    image: '/images/vermicompost.jpg',
     icon: Sprout,
     link: '/search?cat=Soil%20%26%20Fertilizers',
   },
   {
     id: 'urban',
-    title: 'Urban & Balcony Gardening',
+    title: 'Balcony & Indoor Plant Styling',
     description:
       'Curated indoor air-purifying plants, balcony flower arrangements, and compact kitchen vegetable saplings.',
-    image:
-      'https://images.unsplash.com/photo-1545241047-6083a3684587?auto=format&fit=crop&w=1200&q=85',
+    image: '/images/monstera.jpg',
     icon: Flower2,
     link: '/search?cat=Indoor%20Plants',
   },
 ];
 
-const GARDENER_PROJECTS = [
+const NURSERY_SHOWCASE = [
   {
     id: 'proj-1',
-    title: 'Home Courtyard Landscaping',
-    location: 'Haibargaon, Nagaon',
+    title: 'Ornamental Foliage & Courtyard Plants',
+    location: 'Kawaimari, Haibargaon, Nagaon',
     category: 'complete',
-    image:
-      'https://images.unsplash.com/photo-1585320806297-9794b3e4eeae?auto=format&fit=crop&w=1200&q=85',
-    shopLink: '/search?cat=Outdoor%20Plants',
-  },
-  {
-    id: 'proj-2',
-    title: 'Pruning & Ornamental Hedge Styling',
-    location: 'Kawaimari, Nagaon',
-    category: 'ongoing',
-    image:
-      'https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&w=1200&q=85',
+    image: '/images/ornamental_plants.jpg',
     shopLink: '/search?cat=Decorative%20Plants',
   },
   {
-    id: 'proj-3',
-    title: 'Assam Kaji Nemu & Fruit Orchard',
-    location: 'Nagaon District, Assam',
+    id: 'proj-2',
+    title: 'Assam Kaji Nemu & Fruit Sapling Beds',
+    location: 'Green Heaven Nursery, Nagaon',
     category: 'complete',
-    image:
-      'https://images.unsplash.com/photo-1590502593747-42a996133562?auto=format&fit=crop&w=1200&q=85',
+    image: '/images/kaji_nemu.jpg',
     shopLink: '/search?cat=Fruit%20Plants',
   },
   {
-    id: 'proj-4',
-    title: 'Terrace Flower & Rose Garden',
-    location: 'Nagaon Town',
+    id: 'proj-3',
+    title: 'Seasonal Flowering & Hibiscus Collection',
+    location: 'Haibargaon, Nagaon',
     category: 'ongoing',
-    image:
-      'https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=1200&q=85',
+    image: '/images/hibiscus.jpg',
     shopLink: '/search?cat=Outdoor%20Plants',
   },
   {
-    id: 'proj-5',
-    title: 'Organic Vermicompost Bed Preparation',
+    id: 'proj-4',
+    title: 'Organic Earthworm Vermicompost Production',
     location: 'Kawaimari Nursery',
     category: 'complete',
-    image:
-      'https://images.unsplash.com/photo-1523348837708-15d4a09cfac2?auto=format&fit=crop&w=1200&q=85',
+    image: '/images/vermicompost.jpg',
     shopLink: '/search?cat=Soil%20%26%20Fertilizers',
   },
   {
-    id: 'proj-6',
-    title: 'Indoor Tropical Foliage Styling',
-    location: 'Haibargaon, Nagaon',
+    id: 'proj-5',
+    title: 'Indoor Tropical Monstera & Snake Plants',
+    location: 'Green Heaven Nursery, Nagaon',
     category: 'ongoing',
-    image:
-      'https://images.unsplash.com/photo-1545241047-6083a3684587?auto=format&fit=crop&w=1200&q=85',
+    image: '/images/monstera.jpg',
     shopLink: '/search?cat=Indoor%20Plants',
   },
-];
-
-const TEAM_MEMBERS = [
   {
-    name: 'Lead Horticulture Specialist',
-    role: 'Fruit Grafts & Medicinal Plants',
-    image:
-      'https://images.unsplash.com/photo-1591857177580-dc82b9ac4e1e?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'Landscape & Garden Designer',
-    role: 'Home Gardens & Ornamental Palms',
-    image:
-      'https://images.unsplash.com/photo-1530836369250-ef72a3f5cda8?auto=format&fit=crop&w=900&q=85',
-  },
-  {
-    name: 'Senior Nursery Care Expert',
-    role: 'Organic Vermicompost & Indoor Foliage',
-    image:
-      'https://images.unsplash.com/photo-1589923188900-85dae523342b?auto=format&fit=crop&w=900&q=85',
-  },
-];
-
-const TESTIMONIALS = [
-  {
-    name: 'Pranjal Bora',
-    role: 'Home Gardener · Haibargaon, Nagaon',
-    quote:
-      'The Assam Kaji Nemu and grafted mango saplings I ordered from Green Heaven Nursery started thriving within weeks. Their organic vermicompost made a visible difference to all my balcony pots!',
-    avatar:
-      'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-  },
-  {
-    name: 'Ankita Kalita',
-    role: 'Interior & Plant Enthusiast · Nagaon',
-    quote:
-      'Best plant nursery in Nagaon! The Areca Palm, Monstera, and flowering hibiscuses arrived fresh and healthy. Ordering online with UPI and local delivery was super smooth.',
-    avatar:
-      'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
+    id: 'proj-6',
+    title: 'Kitchen Garden & Vegetable Saplings',
+    location: 'Kawaimari, Nagaon',
+    category: 'ongoing',
+    image: '/images/vegetable_plants.jpg',
+    shopLink: '/search?cat=Gardening%20Services',
   },
 ];
 
@@ -214,9 +200,9 @@ export const Home: React.FC = () => {
   const { products, pushToast } = useNursery();
   const [slideIdx, setSlideIdx] = useState(0);
   const [selectedCat, setSelectedCat] = useState<string>('All');
+  const [catalogSearch, setCatalogSearch] = useState('');
   const [projectFilter, setProjectFilter] = useState<'all' | 'complete' | 'ongoing'>('all');
   const [lightboxImg, setLightboxImg] = useState<{ title: string; image: string } | null>(null);
-  const [testimonialIdx, setTestimonialIdx] = useState(0);
 
   // Free Quote Form state
   const [quoteName, setQuoteName] = useState('');
@@ -227,15 +213,30 @@ export const Home: React.FC = () => {
 
   const activeSlide = HERO_SLIDES[slideIdx];
 
-  const filteredProducts =
-    selectedCat === 'All'
-      ? products.slice(0, 8)
-      : products.filter((p) => p.category === selectedCat).slice(0, 8);
+  // Featured plants from the live Firestore catalogue
+  const featuredPlants = useMemo(() => {
+    const feat = products.filter((p) => p.isFeatured || p.isBestseller);
+    return (feat.length > 0 ? feat : products).slice(0, 4);
+  }, [products]);
+
+  // Searchable & filterable live product catalogue
+  const filteredProducts = useMemo(() => {
+    const q = catalogSearch.trim().toLowerCase();
+    return products.filter((p) => {
+      const catMatch = selectedCat === 'All' || p.category === selectedCat;
+      const searchMatch =
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q);
+      return catMatch && searchMatch;
+    });
+  }, [products, selectedCat, catalogSearch]);
 
   const filteredProjects =
     projectFilter === 'all'
-      ? GARDENER_PROJECTS
-      : GARDENER_PROJECTS.filter((p) => p.category === projectFilter);
+      ? NURSERY_SHOWCASE
+      : NURSERY_SHOWCASE.filter((p) => p.category === projectFilter);
 
   const handleQuoteSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -244,7 +245,7 @@ export const Home: React.FC = () => {
       return;
     }
     const text = encodeURIComponent(
-      `Hello Green Heaven Nursery, I would like a free quote.\nName: ${quoteName}\nMobile: ${quoteMobile}\nInterest: ${quoteService}\nMessage: ${quoteMsg || 'Please share plant availability & pricing.'}`
+      `Hello Green Heaven Nursery, I would like a quote.\nName: ${quoteName}\nMobile: ${quoteMobile}\nInterest: ${quoteService}\nMessage: ${quoteMsg || 'Please share plant availability & pricing.'}`
     );
     pushToast({ message: 'Quote request prepared! Connecting with our nursery team on WhatsApp.' });
     const link = document.createElement('a');
@@ -261,40 +262,39 @@ export const Home: React.FC = () => {
   };
 
   return (
-    <div className="bg-white">
-      {/* 1. Gardener Template Carousel Start */}
-      <section className="relative w-full h-[460px] sm:h-[560px] lg:h-[660px] overflow-hidden bg-[#0F4229]">
+    <div className="bg-white overflow-x-hidden">
+      {/* 1. Hero Banner Section */}
+      <section className="relative w-full min-h-[420px] sm:min-h-[520px] lg:min-h-[600px] flex items-center overflow-hidden bg-[#0F4229]">
         <img
           src={activeSlide.image}
           alt={activeSlide.title}
-          className="w-full h-full object-cover object-center transition-all duration-500"
+          className="absolute inset-0 w-full h-full object-cover object-center transition-all duration-500"
         />
-        <div className="absolute inset-0 bg-[#0F4229]/65 flex items-center justify-center px-4">
-          <div className="max-w-3xl mx-auto text-center text-white space-y-5">
-            <span className="inline-block px-4 py-1.5 rounded-full bg-white/15 backdrop-blur-xs text-xs sm:text-sm font-semibold tracking-wide text-[#E8F5E9] border border-white/20">
-              {activeSlide.badge}
-            </span>
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-bold text-white leading-[1.12] tracking-tight">
-              {activeSlide.title}
-            </h1>
-            <p className="text-sm sm:text-lg text-white/90 max-w-2xl mx-auto leading-relaxed">
-              {activeSlide.subtitle}
-            </p>
-            <div className="pt-2 flex flex-wrap items-center justify-center gap-3.5">
-              <Link
-                to={activeSlide.ctaPrimary.to}
-                className="px-7 py-3.5 rounded-[6px] bg-[#348E38] hover:bg-[#2A742E] text-white font-semibold text-sm sm:text-base transition-colors inline-flex items-center gap-2 shadow-lg"
-              >
-                <span>{activeSlide.ctaPrimary.label}</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-              <a
-                href={activeSlide.ctaSecondary.href}
-                className="px-7 py-3.5 rounded-[6px] bg-white hover:bg-[#E8F5E9] text-[#0F4229] font-semibold text-sm sm:text-base transition-colors"
-              >
-                {activeSlide.ctaSecondary.label}
-              </a>
-            </div>
+        <div className="absolute inset-0 bg-[#0F4229]/75" />
+        <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 text-center text-white space-y-5">
+          <span className="inline-block px-3.5 py-1.5 rounded-full bg-white/15 backdrop-blur-xs text-xs sm:text-sm font-semibold tracking-wide text-[#E8F5E9] border border-white/20">
+            {activeSlide.badge}
+          </span>
+          <h1 className="text-2xl sm:text-4xl lg:text-5xl font-bold text-white leading-[1.15] tracking-tight max-w-3xl mx-auto">
+            {activeSlide.title}
+          </h1>
+          <p className="text-sm sm:text-lg text-white/90 max-w-2xl mx-auto leading-relaxed">
+            {activeSlide.subtitle}
+          </p>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to={activeSlide.ctaPrimary.to}
+              className="w-full sm:w-auto justify-center px-7 py-3.5 rounded-[6px] bg-[#348E38] hover:bg-[#2A742E] text-white font-semibold text-sm sm:text-base transition-colors inline-flex items-center gap-2 shadow-lg"
+            >
+              <span>{activeSlide.ctaPrimary.label}</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            <a
+              href={activeSlide.ctaSecondary.href}
+              className="w-full sm:w-auto justify-center px-7 py-3.5 rounded-[6px] bg-white hover:bg-[#E8F5E9] text-[#0F4229] font-semibold text-sm sm:text-base transition-colors inline-flex items-center"
+            >
+              {activeSlide.ctaSecondary.label}
+            </a>
           </div>
         </div>
 
@@ -303,7 +303,7 @@ export const Home: React.FC = () => {
           type="button"
           onClick={() => setSlideIdx((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)}
           aria-label="Previous slide"
-          className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#348E38]/80 hover:bg-[#348E38] text-white flex items-center justify-center transition-colors"
+          className="hidden sm:flex absolute left-4 lg:left-6 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-[#348E38]/85 hover:bg-[#348E38] text-white items-center justify-center transition-colors"
         >
           <ChevronLeft className="w-6 h-6" />
         </button>
@@ -311,46 +311,51 @@ export const Home: React.FC = () => {
           type="button"
           onClick={() => setSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length)}
           aria-label="Next slide"
-          className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-[#348E38]/80 hover:bg-[#348E38] text-white flex items-center justify-center transition-colors"
+          className="hidden sm:flex absolute right-4 lg:right-6 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-[#348E38]/85 hover:bg-[#348E38] text-white items-center justify-center transition-colors"
         >
           <ChevronRight className="w-6 h-6" />
         </button>
       </section>
-      {/* Carousel End */}
 
-      {/* 2. Gardener Template Top Feature Start (3 Overlapping White Cards) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 -mt-10 lg:-mt-16">
+      {/* 2. Top Feature Strip (3 Overlapping White Cards) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-20 -mt-8 lg:-mt-14">
         <div className="grid grid-cols-1 lg:grid-cols-3 bg-white rounded-[8px] shadow-[0_10px_40px_rgba(15,66,41,0.10)] border border-[#E4E8E5] divide-y lg:divide-y-0 lg:divide-x divide-[#E4E8E5]">
-          <div className="p-6 sm:p-8 flex items-center gap-4 min-h-[140px]">
-            <div className="w-14 h-14 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center shrink-0">
+          <div className="p-5 sm:p-7 flex items-center gap-4">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center shrink-0">
               <Check className="w-6 h-6 stroke-[2.5]" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-[#0F4229]">No Hidden Cost</h3>
+              <h3 className="text-base sm:text-lg font-bold text-[#0F4229]">
+                Direct Nursery-Gate Prices
+              </h3>
               <p className="text-xs sm:text-sm text-[#525368] mt-1">
-                Direct nursery-gate prices on all live plants, fruit saplings &amp; organic vermicompost.
+                Transparent pricing on all live plants, fruit saplings &amp; organic vermicompost.
               </p>
             </div>
           </div>
 
-          <div className="p-6 sm:p-8 flex items-center gap-4 min-h-[140px]">
-            <div className="w-14 h-14 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center shrink-0">
+          <div className="p-5 sm:p-7 flex items-center gap-4">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center shrink-0">
               <Users className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-[#0F4229]">Dedicated Team</h3>
+              <h3 className="text-base sm:text-lg font-bold text-[#0F4229]">
+                Kawaimari Horticulture Team
+              </h3>
               <p className="text-xs sm:text-sm text-[#525368] mt-1">
-                Experienced local horticulturists in Kawaimari, Haibargaon, Nagaon ready to guide you.
+                Local nursery guidance in Haibargaon, Nagaon for soil prep, grafting &amp; care.
               </p>
             </div>
           </div>
 
-          <div className="p-6 sm:p-8 flex items-center gap-4 min-h-[140px]">
-            <div className="w-14 h-14 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center shrink-0">
+          <div className="p-5 sm:p-7 flex items-center gap-4">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center shrink-0">
               <Phone className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-[#0F4229]">Open 7 Days A Week</h3>
+              <h3 className="text-base sm:text-lg font-bold text-[#0F4229]">
+                Open 7 Days A Week
+              </h3>
               <p className="text-xs sm:text-sm text-[#525368] mt-1 tabular-nums">
                 8:00 AM – 6:30 PM daily · Call or WhatsApp {STORE_CONFIG.merchantPhoneFormatted}.
               </p>
@@ -358,86 +363,197 @@ export const Home: React.FC = () => {
           </div>
         </div>
       </section>
-      {/* Top Feature End */}
 
-      {/* 3. Live Plant E-Commerce Storefront Section */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
-        <div className="text-center max-w-2xl mx-auto mb-8">
-          <p className="text-sm sm:text-base font-bold text-[#348E38] uppercase tracking-wider">
-            Green Heaven Nursery Store
+      {/* 3. Featured Categories Grid */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 sm:pt-16 pb-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+          <div>
+            <p className="text-xs sm:text-sm font-bold text-[#348E38] uppercase tracking-wider">
+              Shop By Category
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-bold text-[#0F4229] mt-0.5">
+              Explore Our Nursery Collections
+            </h2>
+          </div>
+          <Link
+            to="/search"
+            className="text-xs sm:text-sm font-bold text-[#348E38] hover:text-[#0F4229] inline-flex items-center gap-1"
+          >
+            <span>Browse Full Catalogue</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 sm:gap-4">
+          {FEATURED_CATEGORY_CARDS.map((cat) => (
+            <Link
+              key={cat.title}
+              to={cat.to}
+              className="group bg-[#F8FBF8] rounded-[10px] border border-[#E4E8E5] overflow-hidden hover:border-[#348E38] transition-all flex flex-col"
+            >
+              <div className="aspect-[4/3] overflow-hidden bg-[#E8F5E9]">
+                <BotanicalImage
+                  src={cat.image}
+                  alt={cat.title}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                />
+              </div>
+              <div className="p-3 flex-1 flex flex-col justify-between">
+                <h3 className="font-bold text-xs sm:text-sm text-[#0F4229] group-hover:text-[#348E38] transition-colors">
+                  {cat.title}
+                </h3>
+                <p className="text-[11px] text-[#525368] mt-1 line-clamp-2">{cat.subtitle}</p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* 4. Featured / Popular Plants Section */}
+      {featuredPlants.length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-6">
+            <div>
+              <p className="text-xs sm:text-sm font-bold text-[#348E38] uppercase tracking-wider">
+                Nursery Highlights
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#0F4229] mt-0.5">
+                Featured &amp; Bestselling Plants
+              </h2>
+            </div>
+            <Link
+              to="/search?sort=popular"
+              className="text-xs sm:text-sm font-bold text-[#348E38] hover:text-[#0F4229] inline-flex items-center gap-1"
+            >
+              <span>View All Featured</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
+            {featuredPlants.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 5. Full Searchable Live Product Catalogue Section */}
+      <section
+        id="catalogue-section"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 border-t border-[#E4E8E5]"
+      >
+        <div className="text-center max-w-2xl mx-auto mb-6">
+          <p className="text-xs sm:text-sm font-bold text-[#348E38] uppercase tracking-wider">
+            Live Cloud Nursery Catalogue
           </p>
           <h2 className="text-2xl sm:text-4xl font-bold text-[#0F4229] mt-1">
-            Order Healthy Live Plants &amp; Vermicompost Online
+            Order Live Plants &amp; Vermicompost Online
           </h2>
-          <p className="text-sm text-[#525368] mt-2">
-            Sign in with your mobile number to place orders for local Nagaon delivery, nursery pickup, or All-India courier.
+          <p className="text-xs sm:text-sm text-[#525368] mt-2">
+            All published plants below are updated live from Green Heaven Nursery, Kawaimari, Nagaon. Sign in with your mobile number to order via UPI Prepaid.
           </p>
         </div>
 
-        {/* Category Filter Tabs */}
-        <div className="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto no-scrollbar pb-4 mb-6">
-          {['All', ...ALL_CATEGORIES].map((cat) => {
-            const active = selectedCat === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedCat(cat)}
-                className={`px-4 py-2 rounded-[6px] text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors shrink-0 ${
-                  active
-                    ? 'bg-[#348E38] text-white shadow-xs'
-                    : 'bg-[#E8F5E9] text-[#0F4229] hover:bg-[#348E38]/15'
-                }`}
-              >
-                {cat}
-              </button>
-            );
-          })}
+        {/* Search + Category Filter Bar */}
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-6">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 md:pb-0">
+            {['All', ...ALL_CATEGORIES].map((cat) => {
+              const active = selectedCat === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCat(cat)}
+                  className={`px-3.5 py-2 rounded-[6px] text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors shrink-0 ${
+                    active
+                      ? 'bg-[#348E38] text-white shadow-xs'
+                      : 'bg-[#E8F5E9] text-[#0F4229] hover:bg-[#348E38]/15'
+                  }`}
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative w-full md:w-72 shrink-0">
+            <Search className="w-4 h-4 text-[#525368] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={catalogSearch}
+              onChange={(e) => setCatalogSearch(e.target.value)}
+              placeholder="Search plant name or category..."
+              className="w-full pl-9 pr-4 py-2 rounded-[6px] border border-[#E4E8E5] bg-[#F8FBF8] focus:bg-white focus:border-[#348E38] text-xs sm:text-sm text-[#0F4229] focus:outline-none"
+            />
+          </div>
         </div>
 
         {/* 2-Col Mobile / 4-Col Desktop Product Grid */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
-          {filteredProducts.map((product) => (
-            <ProductCard key={product.id} product={product} />
-          ))}
-        </div>
+        {filteredProducts.length === 0 ? (
+          <div className="bg-[#F8FBF8] rounded-[12px] border border-[#E4E8E5] p-10 text-center space-y-3">
+            <Sprout className="w-10 h-10 text-[#348E38] mx-auto opacity-60" />
+            <h3 className="text-base font-bold text-[#0F4229]">No matching plants found</h3>
+            <p className="text-xs sm:text-sm text-[#525368]">
+              Try clearing your search or switching back to All categories.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCat('All');
+                setCatalogSearch('');
+              }}
+              className="px-5 py-2.5 rounded-[6px] bg-[#348E38] text-white text-xs font-semibold"
+            >
+              Show All Published Plants
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
+            {filteredProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
+          </div>
+        )}
 
         <div className="text-center mt-8">
           <Link
             to="/search"
             className="inline-flex items-center gap-2 px-7 py-3.5 rounded-[6px] bg-[#0F4229] hover:bg-[#348E38] text-white font-semibold text-sm transition-colors"
           >
-            <span>View All {products.length} Nursery Plants &amp; Products</span>
+            <span>Open Advanced Filter &amp; Sort View ({products.length} Items)</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       </section>
 
-      {/* 4. Gardener Template About Start (3-Column Signature Layout) */}
-      <section id="about-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 border-t border-[#E4E8E5]">
+      {/* 6. About Green Heaven Nursery (3-Column Layout with Local Photography) */}
+      <section
+        id="about-section"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 border-t border-[#E4E8E5]"
+      >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-end">
-          {/* Col 1: Portrait Image */}
           <div className="lg:col-span-3">
             <BotanicalImage
-              src="https://images.unsplash.com/photo-1591857177580-dc82b9ac4e1e?auto=format&fit=crop&w=1000&q=85"
-              alt="Green Heaven Nursery Assam Horticulture"
-              className="w-full h-80 sm:h-96 lg:h-[420px] object-cover rounded-[8px] shadow-md"
+              src="/images/ornamental_plants.jpg"
+              alt="Green Heaven Nursery Kawaimari Nagaon Assam"
+              className="w-full h-72 sm:h-80 lg:h-[400px] object-cover rounded-[8px] shadow-md"
             />
           </div>
 
-          {/* Col 2: Experience Number & Story */}
           <div className="lg:col-span-6 space-y-4">
-            <div className="text-5xl sm:text-6xl font-bold text-[#348E38] leading-none tabular-nums">
-              10+
-            </div>
-            <p className="text-sm font-bold text-[#348E38]">
-              Years of Horticulture Excellence in Nagaon, Assam
+            <p className="text-xs sm:text-sm font-bold text-[#348E38] uppercase tracking-wider">
+              Kawaimari · Haibargaon · Nagaon, Assam
             </p>
             <h2 className="text-2xl sm:text-4xl font-bold text-[#0F4229] leading-tight">
-              We Make Your Home Like A Garden
+              Rooted in Assam&apos;s Horticulture Heritage
             </h2>
             <p className="text-sm sm:text-base text-[#525368] leading-relaxed">
-              Located at <strong>{STORE_CONFIG.address}</strong>, <strong>Green Heaven Nursery</strong> is a premier destination for healthy Flower Plants, Fruit Plants, Ornamental Plants, Indoor Plants, Medicinal Plants, Vegetable Plants, and 100% pure organic Vermicompost. Every sapling is nurtured to thrive in Assam&apos;s climate.
+              Located at <strong>{STORE_CONFIG.address}</strong>,{' '}
+              <strong>Green Heaven Nursery</strong> supplies healthy Flower Plants, Fruit Plants,
+              Ornamental Plants, Indoor Plants, Medicinal Plants, Vegetable Saplings, and pure
+              earthworm Vermicompost. Every plant is acclimatized to Assam&apos;s soil and monsoon
+              climate before reaching your home or orchard.
             </p>
             <div className="pt-2 flex flex-wrap gap-3">
               <Link
@@ -457,7 +573,6 @@ export const Home: React.FC = () => {
             </div>
           </div>
 
-          {/* Col 3: Award Winning & Dedicated Team Blocks */}
           <div className="lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-6">
             <div className="border-l-2 border-[#E4E8E5] pl-5 space-y-2">
               <Award className="w-10 h-10 text-[#348E38]" />
@@ -468,73 +583,64 @@ export const Home: React.FC = () => {
             </div>
             <div className="border-l-2 border-[#E4E8E5] pl-5 space-y-2">
               <Users className="w-10 h-10 text-[#348E38]" />
-              <h3 className="text-lg font-bold text-[#0F4229]">Dedicated Nursery Team</h3>
+              <h3 className="text-lg font-bold text-[#0F4229]">After-Purchase Care</h3>
               <p className="text-xs sm:text-sm text-[#525368]">
-                Complete after-purchase guidance on soil mix, watering schedules, and organic vermicompost care.
+                Direct WhatsApp and in-nursery guidance on potting mix, watering schedules, and organic nutrition.
               </p>
             </div>
           </div>
         </div>
       </section>
-      {/* About End */}
 
-      {/* 5. Gardener Template Facts Start (Dark Green Parallax Counter Banner) */}
-      <section
-        className="relative py-16 my-8 bg-cover bg-center"
-        style={{
-          backgroundImage:
-            'url(https://images.unsplash.com/photo-1585320806297-9794b3e4eeae?auto=format&fit=crop&w=1920&q=85)',
-        }}
-      >
-        <div className="absolute inset-0 bg-[#0F4229]/80" />
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-8 text-center">
+      {/* 7. Verified Nursery Facts Strip (No Fake Stats) */}
+      <section className="relative py-12 sm:py-14 my-6 bg-[#0F4229] text-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8 text-center">
             <div>
-              <div className="text-3xl sm:text-5xl font-bold text-white tabular-nums">5,200+</div>
-              <span className="text-sm sm:text-base font-semibold text-[#E8F5E9] mt-1 block">
-                Happy Plant Parents
+              <div className="text-2xl sm:text-4xl font-bold text-white tabular-nums">7</div>
+              <span className="text-xs sm:text-sm font-semibold text-[#E8F5E9] mt-1 block">
+                Core Plant &amp; Garden Categories
               </span>
             </div>
             <div>
-              <div className="text-3xl sm:text-5xl font-bold text-white tabular-nums">480+</div>
-              <span className="text-sm sm:text-base font-semibold text-[#E8F5E9] mt-1 block">
-                Home Gardens Completed
+              <div className="text-2xl sm:text-4xl font-bold text-white tabular-nums">782002</div>
+              <span className="text-xs sm:text-sm font-semibold text-[#E8F5E9] mt-1 block">
+                Kawaimari, Haibargaon, Nagaon
               </span>
             </div>
             <div>
-              <div className="text-3xl sm:text-5xl font-bold text-white tabular-nums">150+</div>
-              <span className="text-sm sm:text-base font-semibold text-[#E8F5E9] mt-1 block">
-                Live Plant Varieties
+              <div className="text-2xl sm:text-4xl font-bold text-white tabular-nums">7 Days</div>
+              <span className="text-xs sm:text-sm font-semibold text-[#E8F5E9] mt-1 block">
+                Open 8:00 AM – 6:30 PM Daily
               </span>
             </div>
             <div>
-              <div className="text-3xl sm:text-5xl font-bold text-white tabular-nums">100%</div>
-              <span className="text-sm sm:text-base font-semibold text-[#E8F5E9] mt-1 block">
-                Organic Vermicompost Quality
+              <div className="text-2xl sm:text-4xl font-bold text-white tabular-nums">100%</div>
+              <span className="text-xs sm:text-sm font-semibold text-[#E8F5E9] mt-1 block">
+                Earthworm Organic Vermicompost
               </span>
             </div>
           </div>
         </div>
       </section>
-      {/* Facts End */}
 
-      {/* 6. Gardener Template Features Start ("Why Choosing Us!") */}
+      {/* 8. Why Choose Green Heaven Nursery */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
           <div className="lg:col-span-6 space-y-4">
-            <p className="text-sm sm:text-base font-bold text-[#348E38]">Why Choosing Us!</p>
+            <p className="text-sm sm:text-base font-bold text-[#348E38]">Why Choose Us</p>
             <h2 className="text-2xl sm:text-4xl font-bold text-[#0F4229] leading-tight">
-              Few Reasons Why People Choose Green Heaven Nursery!
+              Why Gardeners Across Nagaon Trust Green Heaven Nursery
             </h2>
             <p className="text-sm sm:text-base text-[#525368] leading-relaxed">
-              Whether you are planting a backyard fruit orchard in Assam, decorating your living room with indoor foliage, or nourishing your flower beds with pure organic vermicompost, our nursery delivers healthy, pest-free plants at honest prices.
+              Whether you are planting a backyard fruit orchard in Assam, decorating your living room with indoor foliage, or nourishing your flower beds with pure organic vermicompost, our nursery delivers healthy, root-established plants at honest prices.
             </p>
             <div className="pt-2">
               <Link
                 to="/search"
                 className="inline-block px-7 py-3.5 rounded-[6px] bg-[#348E38] hover:bg-[#2A742E] text-white font-semibold text-sm transition-colors"
               >
-                Explore More
+                Browse Live Plants
               </Link>
             </div>
           </div>
@@ -542,35 +648,35 @@ export const Home: React.FC = () => {
           <div className="lg:col-span-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-center">
               <div className="space-y-6">
-                <div className="bg-white rounded-[8px] py-10 px-6 text-center shadow-[0_0_45px_rgba(0,0,0,0.08)] border border-[#E4E8E5]/60">
-                  <div className="w-20 h-20 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center mx-auto mb-4">
-                    <Check className="w-10 h-10 stroke-[2.5]" />
+                <div className="bg-white rounded-[8px] py-8 px-6 text-center shadow-[0_0_45px_rgba(0,0,0,0.06)] border border-[#E4E8E5]">
+                  <div className="w-16 h-16 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center mx-auto mb-4">
+                    <Check className="w-8 h-8 stroke-[2.5]" />
                   </div>
-                  <h3 className="text-lg font-bold text-[#0F4229]">100% Satisfaction</h3>
+                  <h3 className="text-lg font-bold text-[#0F4229]">Hand-Inspected Saplings</h3>
                   <p className="text-xs text-[#525368] mt-1">
-                    Hand-inspected live saplings and verified quality before dispatch
+                    Verified root health and pest-free foliage before every local dispatch or pickup
                   </p>
                 </div>
 
-                <div className="bg-white rounded-[8px] py-10 px-6 text-center shadow-[0_0_45px_rgba(0,0,0,0.08)] border border-[#E4E8E5]/60">
-                  <div className="w-20 h-20 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center mx-auto mb-4">
-                    <Users className="w-10 h-10" />
+                <div className="bg-white rounded-[8px] py-8 px-6 text-center shadow-[0_0_45px_rgba(0,0,0,0.06)] border border-[#E4E8E5]">
+                  <div className="w-16 h-16 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center mx-auto mb-4">
+                    <Users className="w-8 h-8" />
                   </div>
-                  <h3 className="text-lg font-bold text-[#0F4229]">Dedicated Team</h3>
+                  <h3 className="text-lg font-bold text-[#0F4229]">Local Nursery Support</h3>
                   <p className="text-xs text-[#525368] mt-1">
-                    Friendly plant care support on WhatsApp &amp; at our Kawaimari nursery
+                    Friendly plant care support on WhatsApp &amp; at our Kawaimari nursery gate
                   </p>
                 </div>
               </div>
 
               <div>
-                <div className="bg-white rounded-[8px] py-10 px-6 text-center shadow-[0_0_45px_rgba(0,0,0,0.08)] border border-[#E4E8E5]/60">
-                  <div className="w-20 h-20 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center mx-auto mb-4">
-                    <Wrench className="w-10 h-10" />
+                <div className="bg-white rounded-[8px] py-8 px-6 text-center shadow-[0_0_45px_rgba(0,0,0,0.06)] border border-[#E4E8E5]">
+                  <div className="w-16 h-16 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center mx-auto mb-4">
+                    <Wrench className="w-8 h-8" />
                   </div>
-                  <h3 className="text-lg font-bold text-[#0F4229]">Modern Nursery Care</h3>
+                  <h3 className="text-lg font-bold text-[#0F4229]">Scientific Nursery Care</h3>
                   <p className="text-xs text-[#525368] mt-1">
-                    Rich earthworm vermicompost, scientific grafting &amp; safe root packaging
+                    Rich earthworm vermicompost, authentic grafting &amp; breathable root-ball packaging
                   </p>
                 </div>
               </div>
@@ -578,14 +684,13 @@ export const Home: React.FC = () => {
           </div>
         </div>
       </section>
-      {/* Features End */}
 
-      {/* 7. Gardener Template Service Start (6 Hover-Image Service Cards) */}
-      <section id="services-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+      {/* 9. Services Offered */}
+      <section id="services-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 border-t border-[#E4E8E5]">
         <div className="text-center max-w-lg mx-auto mb-10">
           <p className="text-sm sm:text-base font-bold text-[#348E38]">Our Services</p>
           <h2 className="text-2xl sm:text-4xl font-bold text-[#0F4229] mt-1">
-            Services That We Offer For You
+            Nursery &amp; Gardening Services We Offer
           </h2>
         </div>
 
@@ -595,19 +700,18 @@ export const Home: React.FC = () => {
             return (
               <div
                 key={srv.id}
-                className="group relative rounded-[8px] overflow-hidden bg-white shadow-[0_0_45px_rgba(0,0,0,0.07)] border border-[#E4E8E5] transition-all duration-300"
+                className="group relative rounded-[8px] overflow-hidden bg-white shadow-[0_0_35px_rgba(0,0,0,0.05)] border border-[#E4E8E5] transition-all duration-300"
               >
-                {/* Background image revealed on hover (Gardener signature effect) */}
                 <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                   <img
                     src={srv.image}
                     alt={srv.title}
                     className="w-full h-full object-cover"
                   />
-                  <div className="absolute inset-0 bg-[#0F4229]/75" />
+                  <div className="absolute inset-0 bg-[#0F4229]/80" />
                 </div>
 
-                <div className="relative z-10 p-7 sm:p-8 text-center flex flex-col items-center h-full">
+                <div className="relative z-10 p-6 sm:p-8 text-center flex flex-col items-center h-full">
                   <div className="w-16 h-16 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center mb-4 shadow-xs">
                     <Icon className="w-8 h-8" />
                   </div>
@@ -622,7 +726,7 @@ export const Home: React.FC = () => {
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-[6px] bg-[#E8F5E9] group-hover:bg-white text-[#0F4229] text-xs font-bold transition-colors"
                   >
                     <Plus className="w-4 h-4 text-[#348E38]" />
-                    <span>Read More</span>
+                    <span>Explore</span>
                   </Link>
                 </div>
               </div>
@@ -630,27 +734,21 @@ export const Home: React.FC = () => {
           })}
         </div>
       </section>
-      {/* Service End */}
 
-      {/* 8. Gardener Template Quote Start ("Get A Free Quote" Parallax Form) */}
+      {/* 10. Enquiry / Free Quote Section */}
       <section
         id="quote-section"
-        className="relative py-16 my-8 bg-cover bg-center"
-        style={{
-          backgroundImage:
-            'url(https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?auto=format&fit=crop&w=1920&q=85)',
-        }}
+        className="relative py-14 sm:py-16 my-6 bg-[#0F4229]"
       >
-        <div className="absolute inset-0 bg-[#0F4229]/75" />
         <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6">
           <div className="bg-white rounded-[8px] p-6 sm:p-10 shadow-2xl">
             <div className="text-center mb-8">
-              <p className="text-sm font-bold text-[#348E38]">Free Quote</p>
+              <p className="text-sm font-bold text-[#348E38]">Direct Nursery Enquiry</p>
               <h2 className="text-2xl sm:text-4xl font-bold text-[#0F4229] mt-1">
-                Get A Free Quote
+                Request Bulk Plant Pricing or Landscaping Quote
               </h2>
               <p className="text-xs sm:text-sm text-[#525368] mt-1">
-                Request bulk plant pricing, orchard saplings, vermicompost bags, or home landscaping in Nagaon.
+                Enquire about bulk fruit saplings, vermicompost bags, or home garden setup in Nagaon.
               </p>
             </div>
 
@@ -733,33 +831,31 @@ export const Home: React.FC = () => {
               <div className="sm:col-span-2 text-center pt-2">
                 <button
                   type="submit"
-                  className="px-8 py-3.5 rounded-[6px] bg-[#348E38] hover:bg-[#2A742E] text-white font-semibold text-sm transition-colors"
+                  className="w-full sm:w-auto px-8 py-3.5 rounded-[6px] bg-[#348E38] hover:bg-[#2A742E] text-white font-semibold text-sm transition-colors"
                 >
-                  Submit Now
+                  Send Enquiry on WhatsApp
                 </button>
               </div>
             </form>
           </div>
         </div>
       </section>
-      {/* Quote End */}
 
-      {/* 9. Gardener Template Projects Start ("Some Of Our Wonderful Projects") */}
+      {/* 11. Nursery Plant & Garden Gallery */}
       <section id="projects-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
         <div className="text-center max-w-lg mx-auto mb-8">
-          <p className="text-sm sm:text-base font-bold text-[#348E38]">Our Projects</p>
+          <p className="text-sm sm:text-base font-bold text-[#348E38]">Nursery Gallery</p>
           <h2 className="text-2xl sm:text-4xl font-bold text-[#0F4229] mt-1">
-            Some Of Our Wonderful Projects
+            Plants &amp; Growing Beds at Kawaimari
           </h2>
         </div>
 
-        {/* Portfolio Filter Tabs */}
         <div className="flex justify-center mb-8">
-          <div className="inline-flex rounded-[6px] bg-[#E8F5E9] p-1 gap-1">
+          <div className="inline-flex flex-wrap justify-center rounded-[6px] bg-[#E8F5E9] p-1 gap-1">
             {[
-              { id: 'all', label: 'All' },
-              { id: 'complete', label: 'Complete Projects' },
-              { id: 'ongoing', label: 'Ongoing Projects' },
+              { id: 'all', label: 'All Highlights' },
+              { id: 'complete', label: 'Ready Saplings' },
+              { id: 'ongoing', label: 'Seasonal Beds' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -777,7 +873,6 @@ export const Home: React.FC = () => {
           </div>
         </div>
 
-        {/* 6-Card Portfolio Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredProjects.map((proj) => (
             <div
@@ -789,7 +884,7 @@ export const Home: React.FC = () => {
                 alt={proj.title}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
               />
-              <div className="absolute inset-0 bg-[#0F4229]/70 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col items-center justify-center p-6 text-center">
+              <div className="absolute inset-0 bg-[#0F4229]/75 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col items-center justify-center p-6 text-center">
                 <h3 className="text-lg font-bold text-white mb-1">{proj.title}</h3>
                 <p className="text-xs text-[#E8F5E9] mb-4">{proj.location}</p>
                 <div className="flex items-center gap-3">
@@ -814,122 +909,8 @@ export const Home: React.FC = () => {
           ))}
         </div>
       </section>
-      {/* Projects End */}
 
-      {/* 10. Gardener Template Team Start */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 border-t border-[#E4E8E5]">
-        <div className="text-center max-w-lg mx-auto mb-10">
-          <p className="text-sm sm:text-base font-bold text-[#348E38]">Our Team</p>
-          <h2 className="text-2xl sm:text-4xl font-bold text-[#0F4229] mt-1">
-            Dedicated &amp; Experienced Team Members
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {TEAM_MEMBERS.map((m) => (
-            <div
-              key={m.name}
-              className="relative rounded-[8px] overflow-hidden shadow-md group aspect-[4/4.5]"
-            >
-              <img
-                src={m.image}
-                alt={m.name}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-              />
-              <div className="absolute bottom-4 left-4 right-12 bg-white rounded-[8px] p-4 shadow-lg">
-                <h3 className="text-base font-bold text-[#0F4229]">{m.name}</h3>
-                <p className="text-xs font-semibold text-[#348E38] mt-0.5">{m.role}</p>
-                <div className="flex items-center gap-2 mt-2.5">
-                  <a
-                    href={STORE_CONFIG.whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-8 h-8 rounded-full bg-[#E8F5E9] text-[#348E38] hover:bg-[#348E38] hover:text-white flex items-center justify-center text-xs font-bold transition-colors"
-                  >
-                    WA
-                  </a>
-                  <a
-                    href={STORE_CONFIG.instagramUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-8 h-8 rounded-full bg-[#E8F5E9] text-[#348E38] hover:bg-[#348E38] hover:text-white flex items-center justify-center text-xs font-bold transition-colors"
-                  >
-                    IG
-                  </a>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-      {/* Team End */}
-
-      {/* 11. Gardener Template Testimonial Start */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 border-t border-[#E4E8E5]">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-5 space-y-4">
-            <p className="text-sm sm:text-base font-bold text-[#348E38]">Testimonial</p>
-            <h2 className="text-2xl sm:text-4xl font-bold text-[#0F4229] leading-tight">
-              What Our Clients Say About Us!
-            </h2>
-            <p className="text-sm sm:text-base text-[#525368] leading-relaxed">
-              Plant lovers across Haibargaon, Kawaimari, and Nagaon trust Green Heaven Nursery for healthy saplings, honest pricing, and expert gardening guidance.
-            </p>
-            <Link
-              to="/search"
-              className="inline-block px-6 py-3 rounded-[6px] bg-[#348E38] hover:bg-[#2A742E] text-white font-semibold text-sm transition-colors"
-            >
-              Shop Plants
-            </Link>
-          </div>
-
-          <div className="lg:col-span-7">
-            <div className="bg-[#F8FBF8] rounded-[8px] border border-[#E4E8E5] p-6 sm:p-8 space-y-4">
-              <div className="flex items-center gap-4">
-                <img
-                  src={TESTIMONIALS[testimonialIdx].avatar}
-                  alt={TESTIMONIALS[testimonialIdx].name}
-                  className="w-16 h-16 rounded-[8px] object-cover border border-[#E4E8E5]"
-                />
-                <div>
-                  <h3 className="text-lg font-bold text-[#0F4229]">
-                    {TESTIMONIALS[testimonialIdx].name}
-                  </h3>
-                  <span className="text-xs text-[#348E38] font-semibold">
-                    {TESTIMONIALS[testimonialIdx].role}
-                  </span>
-                </div>
-              </div>
-              <p className="text-base text-[#525368] italic leading-relaxed">
-                &ldquo;{TESTIMONIALS[testimonialIdx].quote}&rdquo;
-              </p>
-              <div className="flex items-center gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setTestimonialIdx((prev) => (prev - 1 + TESTIMONIALS.length) % TESTIMONIALS.length)
-                  }
-                  aria-label="Previous testimonial"
-                  className="w-9 h-9 rounded-[6px] bg-[#E8F5E9] text-[#348E38] hover:bg-[#348E38] hover:text-white flex items-center justify-center transition-colors"
-                >
-                  <ChevronLeft className="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTestimonialIdx((prev) => (prev + 1) % TESTIMONIALS.length)}
-                  aria-label="Next testimonial"
-                  className="w-9 h-9 rounded-[6px] bg-[#E8F5E9] text-[#348E38] hover:bg-[#348E38] hover:text-white flex items-center justify-center transition-colors"
-                >
-                  <ChevronRight className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-      {/* Testimonial End */}
-
-      {/* Lightbox Modal for Project Preview */}
+      {/* Lightbox Modal for Gallery Preview */}
       {lightboxImg && (
         <div
           className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"

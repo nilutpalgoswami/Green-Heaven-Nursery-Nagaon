@@ -1,0 +1,380 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A live plant, sapling, vermicompost pack, or gardening service offered in the Green Heaven Nursery catalog.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique product identifier"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Plant or item title"
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 40,
+          "enum": [
+            "Indoor Plants",
+            "Outdoor Plants",
+            "Fruit Plants",
+            "Palm Trees",
+            "Decorative Plants",
+            "Soil & Fertilizers",
+            "Gardening Services"
+          ],
+          "description": "Product category"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Botanical description and care summary"
+        },
+        "price": {
+          "type": "number",
+          "description": "Selling price in INR"
+        },
+        "originalPrice": {
+          "type": "number",
+          "description": "Optional MRP / original price in INR"
+        },
+        "stock": {
+          "type": "number",
+          "description": "Available inventory stock quantity"
+        },
+        "isAvailable": {
+          "type": "boolean",
+          "description": "Whether the product is marked available for ordering"
+        },
+        "isFeatured": {
+          "type": "boolean",
+          "description": "Whether the product is highlighted in featured sections"
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 20,
+          "enum": ["published", "draft"],
+          "description": "Publication state: published items are publicly visible; draft items are visible only to seller"
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 450000,
+          "description": "Primary product image URL or optimized cloud data URL"
+        },
+        "images": {
+          "type": "array",
+          "description": "Bounded list (max 5) of product image URLs"
+        },
+        "careLevel": {
+          "type": "string",
+          "maxLength": 30,
+          "enum": ["Easy", "Moderate", "Low Maintenance"],
+          "description": "Care difficulty level"
+        },
+        "sunlight": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Sunlight requirement"
+        },
+        "wateringGuide": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Watering schedule instruction"
+        },
+        "potSize": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Pot or sapling container specification"
+        },
+        "badge": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Optional short highlight tag"
+        },
+        "rating": {
+          "type": "number",
+          "description": "Product rating (0 when no reviews)"
+        },
+        "reviewsCount": {
+          "type": "number",
+          "description": "Verified reviews count"
+        },
+        "isSeasonal": {
+          "type": "boolean",
+          "description": "Seasonal flag"
+        },
+        "isBestseller": {
+          "type": "boolean",
+          "description": "Bestseller flag"
+        },
+        "isNewArrival": {
+          "type": "boolean",
+          "description": "New arrival flag"
+        },
+        "isTrending": {
+          "type": "boolean",
+          "description": "Trending flag"
+        },
+        "isService": {
+          "type": "boolean",
+          "description": "Whether the item is an on-site gardening service"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the seller who created the product"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "category",
+        "description",
+        "price",
+        "stock",
+        "isAvailable",
+        "isFeatured",
+        "status",
+        "image",
+        "images",
+        "careLevel",
+        "sunlight",
+        "rating",
+        "reviewsCount",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A customer UPI prepaid order placed at Green Heaven Nursery.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique order identifier"
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated customer UID or phone identifier"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Customer full name"
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 15,
+          "pattern": "^[6-9][0-9]{9}$",
+          "description": "Customer 10-digit Indian mobile number"
+        },
+        "customerAddress": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500,
+          "description": "Complete delivery address or store pickup location"
+        },
+        "pincode": {
+          "type": "string",
+          "maxLength": 10,
+          "description": "6-digit Indian PIN code"
+        },
+        "itemsSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Human-readable summary of ordered items and quantities"
+        },
+        "itemsCount": {
+          "type": "number",
+          "description": "Total quantity of items in order"
+        },
+        "primaryItemName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Primary product name for order summary card"
+        },
+        "primaryItemImage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 450000,
+          "description": "Primary product thumbnail for order summary card"
+        },
+        "subtotal": {
+          "type": "number",
+          "description": "Order items subtotal in INR"
+        },
+        "deliveryFee": {
+          "type": "number",
+          "description": "Shipping fee in INR"
+        },
+        "total": {
+          "type": "number",
+          "description": "Total payable amount in INR"
+        },
+        "deliveryType": {
+          "type": "string",
+          "maxLength": 60,
+          "enum": [
+            "Nursery Pickup (Kawaimari)",
+            "Local Delivery (Nagaon)",
+            "Express Courier (Assam)"
+          ],
+          "description": "Selected fulfillment method"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "maxLength": 20,
+          "enum": ["UPI"],
+          "description": "Payment method (strictly UPI Prepaid)"
+        },
+        "upiRefNumber": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Customer UPI UTR / Transaction Reference Number"
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 30,
+          "enum": [
+            "Pending",
+            "Ready to Ship",
+            "Shipped",
+            "Delivered",
+            "Cancelled"
+          ],
+          "description": "Order fulfillment status"
+        },
+        "cancelReason": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Reason if order was cancelled"
+        },
+        "cancelledBy": {
+          "type": "string",
+          "maxLength": 20,
+          "enum": ["customer", "seller"],
+          "description": "Who cancelled the order"
+        },
+        "trackingNumber": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Courier tracking or local dispatch reference"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Special packing or delivery instructions"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": [
+        "id",
+        "customerId",
+        "customerName",
+        "customerPhone",
+        "customerAddress",
+        "itemsSummary",
+        "itemsCount",
+        "primaryItemName",
+        "primaryItemImage",
+        "subtotal",
+        "deliveryFee",
+        "total",
+        "deliveryType",
+        "paymentMethod",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Authorized seller account record verified with the nursery passcode.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated Firebase UID"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Verified seller email"
+        },
+        "accessKey": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 64,
+          "description": "Authorized seller passcode verification token"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": ["uid", "email", "accessKey", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Centralized shared nursery product catalog accessible across all browsers and devices."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer UPI prepaid orders managed by the seller."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Authorized seller records for catalog and order administration."
+    }
+  }
+}

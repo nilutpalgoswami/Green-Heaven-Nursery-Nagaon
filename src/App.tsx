@@ -84,7 +84,7 @@ const Shell: React.FC = () => {
   const hideChrome = page === 'checkout';
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#181C18] pb-14 lg:pb-0">
+    <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#181C18] pb-14 lg:pb-0 overflow-x-hidden">
       <Header />
       <main id="main" className="flex-1">
         {content}
