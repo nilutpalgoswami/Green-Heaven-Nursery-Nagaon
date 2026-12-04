@@ -34,6 +34,8 @@ export interface Product {
   originalPrice?: number;
   stock: number;
   image: string;
+  /** Additional gallery images uploaded by seller (Meesho/Flipkart style) */
+  images?: string[];
   description: string;
   careLevel: CareLevel;
   sunlight: string;
@@ -83,7 +85,7 @@ export type DeliveryType =
   | 'Local Delivery (Nagaon)'
   | 'Express Courier (Assam)';
 
-export type PaymentMethod = 'UPI' | 'Cash on Delivery';
+export type PaymentMethod = 'UPI';
 
 export interface TimelineEntry {
   status: OrderStatus;

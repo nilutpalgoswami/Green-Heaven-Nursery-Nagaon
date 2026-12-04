@@ -58,6 +58,7 @@ export interface NurseryContextType {
   products: Product[];
   getProduct: (id: string) => Product | undefined;
   addProduct: (p: Omit<Product, 'id' | 'rating' | 'reviewsCount'>) => void;
+  updateProduct: (id: string, patch: Partial<Product>) => void;
   updateProductStock: (id: string, delta: number) => void;
   updateProductPrice: (id: string, newPrice: number) => void;
   deleteProduct: (id: string) => void;
@@ -273,6 +274,10 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       { ...data, id: `prod-${Date.now()}`, rating: 0, reviewsCount: 0, isNewArrival: true },
       ...prev,
     ]);
+  const updateProduct: NurseryContextType['updateProduct'] = (id, patch) =>
+    setProducts((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, ...patch } : p))
+    );
   const updateProductStock = (id: string, delta: number) =>
     setProducts((prev) =>
       prev.map((p) => (p.id === id ? { ...p, stock: Math.max(0, p.stock + delta) } : p))
@@ -556,6 +561,7 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         products,
         getProduct,
         addProduct,
+        updateProduct,
         updateProductStock,
         updateProductPrice,
         deleteProduct,

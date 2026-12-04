@@ -35,10 +35,12 @@ export const ProductPage: React.FC<{ id: string }> = ({ id }) => {
 
   const p = getProduct(id);
   const [qty, setQty] = useState(1);
+  const [selectedImgIdx, setSelectedImgIdx] = useState(0);
   const [pin, setPin] = useState('');
   const [pinResult, setPinResult] = useState<ReturnType<typeof checkPincode> | null>(null);
 
   useEffect(() => {
+    setSelectedImgIdx(0);
     if (p) {
       recordProductView(p.id);
     }
@@ -61,6 +63,10 @@ export const ProductPage: React.FC<{ id: string }> = ({ id }) => {
       </div>
     );
   }
+
+  const gallery =
+    p.images && p.images.length > 0 ? p.images : [p.image];
+  const activeImage = gallery[selectedImgIdx] || p.image;
 
   const cap = Math.min(p.stock, MAX_QTY_PER_ITEM);
   const q = Math.min(qty, Math.max(cap, 1));
@@ -108,10 +114,10 @@ export const ProductPage: React.FC<{ id: string }> = ({ id }) => {
       {/* Contiguous Purchase Module */}
       <div className="bg-white rounded-[12px] border border-[#E4E8E5] p-5 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
         {/* Left: Product Gallery */}
-        <div className="lg:col-span-6 lg:sticky lg:top-24">
+        <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-3">
           <div className="relative aspect-[4/3] rounded-[12px] overflow-hidden bg-[#F2F5F3] border border-[#E4E8E5]">
             <BotanicalImage
-              src={p.image}
+              src={activeImage}
               alt={p.name}
               className="w-full h-full object-cover"
             />
@@ -129,6 +135,29 @@ export const ProductPage: React.FC<{ id: string }> = ({ id }) => {
               <Heart className={`w-5 h-5 ${wished ? 'fill-[#B91C1C] text-[#B91C1C]' : ''}`} />
             </button>
           </div>
+
+          {gallery.length > 1 && (
+            <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+              {gallery.map((imgSrc, idx) => (
+                <button
+                  type="button"
+                  key={`${idx}-${imgSrc.slice(0, 20)}`}
+                  onClick={() => setSelectedImgIdx(idx)}
+                  className={`w-16 h-16 rounded-[8px] overflow-hidden border-2 shrink-0 transition-all ${
+                    selectedImgIdx === idx
+                      ? 'border-[#348E38] ring-2 ring-[#348E38]/20'
+                      : 'border-[#E4E8E5] opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  <BotanicalImage
+                    src={imgSrc}
+                    alt={`${p.name} view ${idx + 1}`}
+                    className="w-full h-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Right: Contiguous Purchase Details */}
@@ -212,10 +241,10 @@ export const ProductPage: React.FC<{ id: string }> = ({ id }) => {
               type="button"
               onClick={buyNow}
               disabled={p.stock === 0}
-              className="flex items-center justify-center gap-2 py-3.5 px-5 rounded-[8px] bg-[#B85D3B] text-white font-semibold text-sm hover:brightness-95 disabled:bg-[#F2F5F3] disabled:text-[#525B54]"
+              className="flex items-center justify-center gap-2 py-3.5 px-5 rounded-[8px] bg-[#348E38] text-white font-semibold text-sm hover:bg-[#2A742E] disabled:bg-[#F2F5F3] disabled:text-[#525B54]"
             >
               <Zap className="w-4 h-4" />
-              <span>Buy Now (Instant UPI / COD)</span>
+              <span>Buy Now (UPI Prepaid)</span>
             </button>
           </div>
 

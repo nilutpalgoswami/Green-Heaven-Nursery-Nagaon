@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 import {
   AlertCircle,
-  Banknote,
   Check,
   ShieldCheck,
 } from 'lucide-react';
 import { deliveryFeeFor, useNursery } from '../context/NurseryContext';
 import { Link, navigate } from '../lib/router';
-import { DeliveryType, PaymentMethod } from '../types/nursery';
+import { DeliveryType } from '../types/nursery';
 import { checkPincode, inr, isValidPhone, isValidPincode } from '../lib/format';
 import {
   COURIER_FEE,
@@ -51,7 +50,6 @@ export const CheckoutPage: React.FC = () => {
   const [landmark, setLandmark] = useState('');
   const [notes, setNotes] = useState('');
   const [delivery, setDelivery] = useState<DeliveryType>('Local Delivery (Nagaon)');
-  const [pay, setPay] = useState<PaymentMethod>('UPI');
   const [utr, setUtr] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
@@ -205,13 +203,8 @@ export const CheckoutPage: React.FC = () => {
   const total = cartTotal + fee;
   const svc = pin.length === 6 ? checkPincode(pin) : null;
 
-  const codAllowed = delivery !== 'Express Courier (Assam)' && !cartHasOnlyServices;
-
   const pickDelivery = (d: DeliveryType) => {
     setDelivery(d);
-    if (d === 'Express Courier (Assam)' && pay === 'Cash on Delivery') {
-      setPay('UPI');
-    }
   };
 
   const validate = () => {
@@ -229,9 +222,6 @@ export const CheckoutPage: React.FC = () => {
           'Nagaon Local Delivery is for Nagaon PIN codes (7820xx). Select All-India / Assam Courier for your PIN.';
       }
       if (addr.trim().length < 6) e.addr = 'Enter your complete delivery address (house, street, area)';
-    }
-    if (pay === 'Cash on Delivery' && !codAllowed) {
-      e.pay = 'Cash on Delivery is only available for Nagaon local delivery or nursery pickup';
     }
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -262,8 +252,8 @@ export const CheckoutPage: React.FC = () => {
       pincode: pickup ? undefined : pin,
       lines: cart.map((c) => ({ productId: c.product.id, quantity: c.quantity })),
       deliveryType: delivery,
-      paymentMethod: pay,
-      upiRefNumber: pay === 'UPI' ? utr : undefined,
+      paymentMethod: 'UPI',
+      upiRefNumber: utr,
       notes,
     });
 
@@ -493,41 +483,23 @@ export const CheckoutPage: React.FC = () => {
           </div>
         </Section>
 
-        {/* Step 3: Payment */}
-        <Section n={3} title="Payment Method (Verified Merchant UPI)">
-          <div className="space-y-2.5">
-            <Radio
-              checked={pay === 'UPI'}
-              onChange={() => setPay('UPI')}
-              title={`Instant UPI Online Payment (${UPI_VPA})`}
-              sub={`Verified Merchant: ${STORE_CONFIG.merchantPayeeName} · ${STORE_CONFIG.supportedUpiApps.join(', ')}`}
-              right={inr(total)}
-            />
-            <Radio
-              checked={pay === 'Cash on Delivery'}
-              onChange={() => setPay('Cash on Delivery')}
-              title="Pay on Delivery / Pickup (COD)"
-              sub={
-                codAllowed
-                  ? 'Pay in cash or UPI scan when receiving your plants in Nagaon'
-                  : 'Not available for courier dispatches outside Nagaon'
-              }
-              right={codAllowed ? inr(total) : ''}
-              disabled={!codAllowed}
-            />
+        {/* Step 3: Payment (Strictly UPI Prepaid Only) */}
+        <Section n={3} title="Payment Method (100% UPI Prepaid Only)">
+          <div className="p-3.5 rounded-[8px] border border-[#348E38] bg-[#E8F5E9]/70 flex items-center justify-between gap-3">
+            <div>
+              <div className="font-bold text-sm text-[#0F4229]">
+                Instant UPI Prepaid Payment ({UPI_VPA})
+              </div>
+              <div className="text-xs text-[#525B54] mt-0.5">
+                Verified Merchant: {STORE_CONFIG.merchantPayeeName} · {STORE_CONFIG.supportedUpiApps.join(', ')}
+              </div>
+            </div>
+            <span className="font-bold text-sm text-[#0F4229] tabular-nums shrink-0">
+              {inr(total)}
+            </span>
           </div>
-          <Err msg={errors.pay} />
 
-          {pay === 'UPI' && (
-            <UpiPaymentPanel total={total} utr={utr} onUtrChange={setUtr} />
-          )}
-
-          {pay === 'Cash on Delivery' && (
-            <p className="text-sm text-[#525B54] flex items-center gap-2 tabular-nums">
-              <Banknote className="w-4 h-4 text-[#1B4332] shrink-0" />
-              <span>Please keep {inr(total)} ready at the time of delivery or pickup.</span>
-            </p>
-          )}
+          <UpiPaymentPanel total={total} utr={utr} onUtrChange={setUtr} />
         </Section>
       </div>
 
@@ -565,7 +537,7 @@ export const CheckoutPage: React.FC = () => {
               <span>{fee === 0 ? 'FREE' : inr(fee)}</span>
             </div>
             <div className="flex justify-between text-base font-bold text-[#181C18] pt-2 border-t border-[#E4E8E5]">
-              <span>Total Payable</span>
+              <span>Total Payable (UPI Prepaid)</span>
               <span>{inr(total)}</span>
             </div>
           </div>
@@ -576,14 +548,10 @@ export const CheckoutPage: React.FC = () => {
         <button
           type="button"
           onClick={submit}
-          className="hidden lg:flex w-full bg-[#1B4332] hover:bg-[#133124] active:bg-[#0E241A] text-white font-semibold py-3.5 px-5 rounded-[8px] text-sm transition-colors items-center justify-center gap-2 tabular-nums"
+          className="hidden lg:flex w-full bg-[#348E38] hover:bg-[#2A742E] active:bg-[#0F4229] text-white font-semibold py-3.5 px-5 rounded-[8px] text-sm transition-colors items-center justify-center gap-2 tabular-nums"
         >
           <ShieldCheck className="w-4 h-4" />
-          <span>
-            {pay === 'UPI'
-              ? `Place Order · ${inr(total)}`
-              : `Confirm Order (COD) · ${inr(total)}`}
-          </span>
+          <span>Place UPI Prepaid Order · {inr(total)}</span>
         </button>
 
         <p className="text-xs text-[#525B54] text-center leading-relaxed">
@@ -598,16 +566,16 @@ export const CheckoutPage: React.FC = () => {
       {/* Mobile Sticky Bottom Place Order Bar */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E4E8E5] px-4 py-3 shadow-lg flex items-center justify-between gap-3">
         <div>
-          <div className="text-[11px] text-[#525B54] font-medium">Total Payable ({pay})</div>
+          <div className="text-[11px] text-[#525B54] font-medium">Total Payable (UPI Prepaid)</div>
           <div className="text-lg font-bold text-[#181C18] tabular-nums">{inr(total)}</div>
         </div>
         <button
           type="button"
           onClick={submit}
-          className="flex-1 max-w-[240px] bg-[#1B4332] active:bg-[#0E241A] text-white font-semibold py-3 px-5 rounded-[8px] text-sm flex items-center justify-center gap-2 tabular-nums"
+          className="flex-1 max-w-[240px] bg-[#348E38] active:bg-[#0F4229] text-white font-semibold py-3 px-5 rounded-[8px] text-sm flex items-center justify-center gap-2 tabular-nums"
         >
           <ShieldCheck className="w-4 h-4 shrink-0" />
-          <span>Place Order</span>
+          <span>Place UPI Order</span>
         </button>
       </div>
     </div>
