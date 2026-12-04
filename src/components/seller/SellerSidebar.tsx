@@ -20,9 +20,16 @@ export const SellerSidebar: React.FC<{
   currentTab: SellerTab;
   setCurrentTab: (tab: SellerTab) => void;
 }> = ({ currentTab, setCurrentTab }) => {
-  const { setMode, sellerLogout, pendingOrdersCount, readyToShipCount, products } = useNursery();
+  const {
+    setMode,
+    sellerLogout,
+    pendingOrdersCount,
+    readyToShipCount,
+    allSellerProducts,
+    firebaseUser,
+  } = useNursery();
 
-  const lowStockCount = products.filter((p) => p.stock < 10).length;
+  const lowStockCount = allSellerProducts.filter((p) => p.stock < 10).length;
 
   return (
     <aside className="w-64 bg-[#0B1E14] text-white flex flex-col shrink-0 border-r border-[#1B4332] min-h-[calc(100vh-57px)]">
