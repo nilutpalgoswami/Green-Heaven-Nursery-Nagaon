@@ -4,7 +4,10 @@ import {
   CustomerUser,
   NewOrderInput,
   Order,
+  OrderItem,
   OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
   PlaceOrderResult,
   Product,
   StoredCartLine,
@@ -53,6 +56,17 @@ export interface Toast {
   actionTo?: string;
 }
 
+export interface OrderPaymentPatch {
+  paymentMethod?: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  razorpaySignature?: string;
+  upiRefNumber?: string;
+  note?: string;
+  clearCartLines?: StoredCartLine[];
+}
+
 export const deliveryFeeFor = (type: Order['deliveryType'], subtotal: number) =>
   type === 'Nursery Pickup (Kawaimari)'
     ? 0
@@ -74,9 +88,10 @@ export interface NurseryContextType {
   sellerLoginWithGoogle: (passcode: string) => Promise<{ ok: boolean; error?: string }>;
   sellerLogout: () => Promise<void>;
 
-  // Customer Account (persisted locally)
+  // Customer Account (persisted locally + optional Firebase Google Auth)
   customerUser: CustomerUser | null;
   customerLogin: (user: CustomerUser) => void;
+  customerGoogleSignIn: () => Promise<{ ok: boolean; name?: string; email?: string; error?: string }>;
   customerLogout: () => void;
   isAuthModalOpen: boolean;
   setAuthModalOpen: (open: boolean) => void;
@@ -129,6 +144,7 @@ export interface NurseryContextType {
   // Orders
   orders: Order[];
   placeOrder: (input: NewOrderInput) => PlaceOrderResult;
+  updateOrderPayment: (orderId: string, patch: OrderPaymentPatch) => Promise<void>;
   acceptOrder: (orderId: string) => void;
   cancelOrder: (orderId: string, reason?: string, by?: 'customer' | 'seller') => void;
   markOrderShipped: (orderId: string, trackingNumber?: string) => void;
@@ -146,6 +162,7 @@ export interface NurseryContextType {
   shippedCount: number;
   deliveredCount: number;
   cancelledCount: number;
+  paidOrdersCount: number;
   totalSales: number;
   activeOrdersCount: number;
 
@@ -325,6 +342,204 @@ function buildFirestoreProductDoc(
   return payload;
 }
 
+function serializeOrderItemsSummary(items: OrderItem[]): string {
+  try {
+    const compact = items.map((i) => ({
+      productId: i.productId,
+      name: i.name.slice(0, 80),
+      quantity: i.quantity,
+      price: i.price,
+      image: i.image && i.image.length <= 160 ? i.image : '/images/monstera.jpg',
+    }));
+    const json = JSON.stringify(compact);
+    if (json.length <= 1950) return json;
+  } catch {
+    // Fallback to plain summary
+  }
+  return items
+    .map((i) => `${i.name} x${i.quantity} (₹${i.price})`)
+    .join(', ')
+    .slice(0, 1950);
+}
+
+function parseOrderItemsFromDoc(
+  raw: Record<string, unknown>,
+  fallbackProducts: Map<string, Product>
+): OrderItem[] {
+  const summary = typeof raw.itemsSummary === 'string' ? raw.itemsSummary.trim() : '';
+  const primaryImg =
+    typeof raw.primaryItemImage === 'string' && raw.primaryItemImage
+      ? raw.primaryItemImage
+      : '/images/monstera.jpg';
+  const primaryName =
+    typeof raw.primaryItemName === 'string' && raw.primaryItemName
+      ? raw.primaryItemName
+      : 'Nursery Plant';
+
+  if (summary.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(summary) as Array<Partial<OrderItem>>;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((it, idx) => {
+          const prod = it.productId ? fallbackProducts.get(it.productId) : undefined;
+          return {
+            productId: typeof it.productId === 'string' ? it.productId : `prod-${idx}`,
+            name: typeof it.name === 'string' ? it.name : prod?.name || primaryName,
+            quantity: typeof it.quantity === 'number' && it.quantity > 0 ? it.quantity : 1,
+            price: typeof it.price === 'number' && it.price > 0 ? it.price : prod?.price || 250,
+            image:
+              idx === 0
+                ? primaryImg
+                : typeof it.image === 'string' && it.image
+                ? it.image
+                : prod?.image || primaryImg,
+          };
+        });
+      }
+    } catch {
+      // Fall through
+    }
+  }
+
+  const count = typeof raw.itemsCount === 'number' && raw.itemsCount > 0 ? raw.itemsCount : 1;
+  const subtotal = typeof raw.subtotal === 'number' && raw.subtotal > 0 ? raw.subtotal : 250;
+  return [
+    {
+      productId: 'prod-indoor-1',
+      name: primaryName,
+      quantity: count,
+      price: Math.max(1, Math.round(subtotal / count)),
+      image: primaryImg,
+    },
+  ];
+}
+
+function buildFirestoreOrderCreateDoc(order: Order, customerUid: string): Record<string, unknown> {
+  const cleanSubtotal = Math.max(1, Math.round(order.subtotal));
+  const cleanDelivery = Math.max(0, Math.round(order.deliveryFee));
+  const cleanTotal = cleanSubtotal + cleanDelivery;
+  const cleanAddress =
+    order.customerAddress && order.customerAddress.trim().length >= 5
+      ? order.customerAddress.trim().slice(0, 500)
+      : 'Nursery Pickup - Kawaimari, Haibargaon, Nagaon';
+  const primaryItem = order.items[0] || {
+    productId: 'prod-indoor-1',
+    name: 'Nursery Plant',
+    quantity: 1,
+    price: cleanSubtotal,
+    image: '/images/monstera.jpg',
+  };
+
+  const payload: Record<string, unknown> = {
+    id: order.id,
+    customerId: customerUid,
+    customerName: order.customerName.trim().slice(0, 120),
+    customerPhone: order.customerPhone.replace(/\D/g, '').slice(-10),
+    customerAddress: cleanAddress,
+    itemsSummary: serializeOrderItemsSummary(order.items),
+    itemsCount: Math.max(
+      1,
+      Math.min(
+        1000,
+        order.items.reduce((s, i) => s + i.quantity, 0)
+      )
+    ),
+    primaryItemName: (primaryItem.name || 'Nursery Plant').slice(0, 160),
+    primaryItemImage: (primaryItem.image || '/images/monstera.jpg').slice(0, 449000),
+    subtotal: cleanSubtotal,
+    deliveryFee: cleanDelivery,
+    total: cleanTotal,
+    deliveryType: order.deliveryType,
+    paymentMethod: order.paymentMethod === 'RAZORPAY' ? 'RAZORPAY' : 'UPI',
+    paymentStatus: order.paymentStatus || 'PENDING',
+    status: 'Pending',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (order.pincode && order.pincode.trim().length > 0) {
+    payload.pincode = order.pincode.trim().slice(0, 10);
+  }
+  if (order.razorpayOrderId && order.razorpayOrderId.trim().length > 0) {
+    payload.razorpayOrderId = order.razorpayOrderId.trim().slice(0, 80);
+  }
+  if (order.razorpayPaymentId && order.razorpayPaymentId.trim().length > 0) {
+    payload.razorpayPaymentId = order.razorpayPaymentId.trim().slice(0, 80);
+  }
+  if (order.razorpaySignature && order.razorpaySignature.trim().length > 0) {
+    payload.razorpaySignature = order.razorpaySignature.trim().slice(0, 160);
+  }
+  if (order.upiRefNumber && order.upiRefNumber.trim().length > 0) {
+    payload.upiRefNumber = order.upiRefNumber.trim().slice(0, 60);
+  }
+  if (order.notes && order.notes.trim().length > 0) {
+    payload.notes = order.notes.trim().slice(0, 500);
+  }
+
+  return payload;
+}
+
+function normalizeOrderFromDoc(
+  raw: Record<string, unknown>,
+  docId: string,
+  fallbackProducts: Map<string, Product>
+): Order {
+  const createdAtIso =
+    raw.createdAt instanceof Timestamp
+      ? raw.createdAt.toDate().toISOString()
+      : typeof raw.createdAt === 'string'
+      ? raw.createdAt
+      : new Date().toISOString();
+
+  const items = parseOrderItemsFromDoc(raw, fallbackProducts);
+  const subtotal = typeof raw.subtotal === 'number' ? raw.subtotal : 250;
+  const deliveryFee = typeof raw.deliveryFee === 'number' ? raw.deliveryFee : 0;
+  const status = (raw.status as OrderStatus) || 'Pending';
+  const paymentMethod: PaymentMethod = raw.paymentMethod === 'RAZORPAY' ? 'RAZORPAY' : 'UPI';
+  const paymentStatus: PaymentStatus =
+    raw.paymentStatus === 'PAID'
+      ? 'PAID'
+      : raw.paymentStatus === 'FAILED'
+      ? 'FAILED'
+      : 'PENDING';
+
+  return {
+    id: docId,
+    date: createdAtIso,
+    customerId: typeof raw.customerId === 'string' ? raw.customerId : undefined,
+    customerName: typeof raw.customerName === 'string' ? raw.customerName : 'Customer',
+    customerPhone: typeof raw.customerPhone === 'string' ? raw.customerPhone : '9864012345',
+    customerAddress:
+      typeof raw.customerAddress === 'string' ? raw.customerAddress : 'Nagaon, Assam',
+    pincode: typeof raw.pincode === 'string' ? raw.pincode : undefined,
+    items,
+    subtotal,
+    deliveryFee,
+    total: typeof raw.total === 'number' ? raw.total : subtotal + deliveryFee,
+    deliveryType:
+      (raw.deliveryType as Order['deliveryType']) || 'Local Delivery (Nagaon)',
+    paymentMethod,
+    paymentStatus,
+    razorpayOrderId:
+      typeof raw.razorpayOrderId === 'string' ? raw.razorpayOrderId : undefined,
+    razorpayPaymentId:
+      typeof raw.razorpayPaymentId === 'string' ? raw.razorpayPaymentId : undefined,
+    razorpaySignature:
+      typeof raw.razorpaySignature === 'string' ? raw.razorpaySignature : undefined,
+    upiRefNumber: typeof raw.upiRefNumber === 'string' ? raw.upiRefNumber : undefined,
+    status,
+    cancelReason: typeof raw.cancelReason === 'string' ? raw.cancelReason : undefined,
+    cancelledBy:
+      raw.cancelledBy === 'customer' || raw.cancelledBy === 'seller'
+        ? raw.cancelledBy
+        : undefined,
+    trackingNumber:
+      typeof raw.trackingNumber === 'string' ? raw.trackingNumber : undefined,
+    notes: typeof raw.notes === 'string' ? raw.notes : undefined,
+    timeline: [{ status, at: createdAtIso, note: `Payment status: ${paymentStatus}` }],
+  };
+}
+
 const now = () => new Date().toISOString();
 
 const NormalizedInitialProducts: Product[] = INITIAL_PRODUCTS.map((p) => ({
@@ -356,7 +571,14 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isCatalogLoading, setIsCatalogLoading] = useState(true);
   const [isCloudSynced, setIsCloudSynced] = useState(false);
 
-  const [orders, setOrders] = useState<Order[]>(() => load<Order[]>(K_ORDERS, INITIAL_ORDERS));
+  const [orders, setOrders] = useState<Order[]>(() => {
+    const loaded = load<Order[]>(K_ORDERS, INITIAL_ORDERS);
+    return loaded.map((o) => ({
+      ...o,
+      paymentMethod: o.paymentMethod === 'RAZORPAY' ? 'RAZORPAY' : 'UPI',
+      paymentStatus: o.paymentStatus || (o.upiRefNumber ? 'PAID' : 'PENDING'),
+    }));
+  });
   const [lines, setLines] = useState<StoredCartLine[]>(() => load(K_CART, []));
   const [myOrderIds, setMyOrderIds] = useState<string[]>(() => load(K_MINE, []));
   const [wishlistIds, setWishlistIds] = useState<string[]>(() => load(K_WISHLIST, []));
@@ -410,7 +632,6 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
           const data = docSnap.data();
           docs.push(normalizeProductFromDoc(data, docSnap.id));
         });
-        // Sort newest created first, keeping stable order
         docs.sort((a, b) => {
           if (a.createdAt && b.createdAt && a.createdAt !== b.createdAt) {
             return b.createdAt.localeCompare(a.createdAt);
@@ -466,9 +687,6 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   /**
    * Public products shown on storefront (`Home`, `Listing`, `Search`, `ProductPage`):
-   * - If Firestore has documents (or seller has initialized the catalog), use live published Firestore docs.
-   * - If Firestore is completely empty (before first seller cloud seed), fall back to NormalizedInitialProducts
-   *   so the storefront is never blank prior to first admin login.
    */
   const products: Product[] = useMemo(() => {
     if (cloudAllSellerProducts !== null) {
@@ -478,12 +696,10 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return cloudAllSellerProducts.filter((p) => p.status !== 'draft');
     }
     if (cloudPublishedProducts !== null && cloudPublishedProducts.length > 0) {
-      // Merge with baseline products if baseline hasn't been seeded yet, or return cloudPublishedProducts directly
       const hasSeededBaseline = cloudPublishedProducts.some((p) => BASE_PRODUCT_MAP.has(p.id));
       if (hasSeededBaseline) {
         return cloudPublishedProducts;
       }
-      // If seller added new products before baseline was seeded, include both new cloud products and baseline
       const cloudIds = new Set(cloudPublishedProducts.map((p) => p.id));
       return [
         ...cloudPublishedProducts,
@@ -502,6 +718,56 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     return products;
   }, [cloudAllSellerProducts, products]);
+
+  // 4. Real-time Firestore Orders Listener (for authenticated Sellers or signed-in Customers)
+  useEffect(() => {
+    if (!firebaseUser) return;
+
+    const productLookup = new Map(allSellerProducts.map((p) => [p.id, p]));
+    const ordersQuery = isSellerAuthed
+      ? collection(db, 'orders')
+      : query(collection(db, 'orders'), where('customerId', '==', firebaseUser.uid));
+
+    const unsub = onSnapshot(
+      ordersQuery,
+      (snapshot) => {
+        if (snapshot.empty) return;
+        const cloudOrders: Order[] = [];
+        snapshot.forEach((docSnap) => {
+          cloudOrders.push(normalizeOrderFromDoc(docSnap.data(), docSnap.id, productLookup));
+        });
+
+        setOrders((prev) => {
+          const byId = new Map<string, Order>();
+          for (const existing of prev) {
+            byId.set(existing.id, existing);
+          }
+          for (const cloudOrd of cloudOrders) {
+            const localMatch = byId.get(cloudOrd.id);
+            byId.set(cloudOrd.id, {
+              ...cloudOrd,
+              items: localMatch && localMatch.items.length > 0 ? localMatch.items : cloudOrd.items,
+              timeline: localMatch?.timeline || cloudOrd.timeline,
+            });
+          }
+          return Array.from(byId.values()).sort((a, b) => b.date.localeCompare(a.date));
+        });
+
+        if (!isSellerAuthed) {
+          setMyOrderIds((prev) => {
+            const set = new Set(prev);
+            for (const co of cloudOrders) set.add(co.id);
+            return Array.from(set);
+          });
+        }
+      },
+      () => {
+        // Non-admin or unverified token fallback silently uses local order state
+      }
+    );
+
+    return () => unsub();
+  }, [firebaseUser, isSellerAuthed, allSellerProducts]);
 
   // ---- toasts
   const dismissToast = useCallback(
@@ -595,7 +861,6 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return { ok: false, error: 'Google account must have a verified email address.' };
       }
 
-      // If user is not the primary owner email, register their UID in `/admins/{uid}` using the verified passcode
       if (user.email !== 'abhiraj48411@gmail.com') {
         const adminDocRef = doc(db, 'admins', user.uid);
         const existingAdmin = await getDocFromServer(adminDocRef);
@@ -612,7 +877,6 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setPasscodeVerified(true);
       save(K_SELLER, true, sessionStorage);
 
-      // Seed baseline nursery catalog into Firestore if collection is currently empty
       await seedProductsForAdmin(user.uid);
 
       pushToast({ message: `Signed in to Seller Hub as ${user.email}` });
@@ -641,6 +905,38 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setAuthModalOpen(false);
     pushToast({ message: `Welcome, ${user.name}` });
   };
+
+  const customerGoogleSignIn = async (): Promise<{
+    ok: boolean;
+    name?: string;
+    email?: string;
+    error?: string;
+  }> => {
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const user = cred.user;
+      const displayName = user.displayName || user.email?.split('@')[0] || 'Customer';
+      if (customerUser) {
+        setCustomerUser({
+          ...customerUser,
+          name: customerUser.name || displayName,
+          email: user.email || customerUser.email,
+        });
+      }
+      pushToast({ message: `Connected Google account (${user.email})` });
+      return {
+        ok: true,
+        name: displayName,
+        email: user.email || undefined,
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Google Sign-In was cancelled.',
+      };
+    }
+  };
+
   const customerLogout = () => {
     setCustomerUser(null);
     pushToast({ message: 'Signed out of customer profile' });
@@ -653,7 +949,9 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [products, allSellerProducts]
   );
 
-  const ensureBaselineDocInCloud = async (id: string): Promise<{ authorId: string; createdAt: unknown } | null> => {
+  const ensureBaselineDocInCloud = async (
+    id: string
+  ): Promise<{ authorId: string; createdAt: unknown } | null> => {
     const existingMeta = rawProductDocMeta.get(id);
     if (existingMeta) return existingMeta;
     const user = auth.currentUser;
@@ -689,7 +987,6 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     const newId = `prod-${Date.now()}`;
     try {
-      // Ensure baseline catalog is seeded before adding so all 13 default products remain in Firestore too
       await seedProductsForAdmin(user.uid);
 
       const docPayload = buildFirestoreProductDoc(
@@ -959,6 +1256,17 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return `GHN-${max + 1}`;
   };
 
+  const syncNewOrderToFirestore = async (order: Order) => {
+    const user = auth.currentUser;
+    if (!user) return;
+    try {
+      const payload = buildFirestoreOrderCreateDoc(order, user.uid);
+      await setDoc(doc(db, 'orders', order.id), payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `orders/${order.id}`);
+    }
+  };
+
   const placeOrder = (input: NewOrderInput): PlaceOrderResult => {
     if (!customerUser) {
       setAuthModalOpen(true);
@@ -988,9 +1296,13 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
     const deliveryFee = deliveryFeeFor(input.deliveryType, subtotal);
+    const initialPaymentStatus: PaymentStatus =
+      input.paymentStatus || (input.upiRefNumber?.trim() ? 'PAID' : 'PENDING');
+
     const order: Order = {
       id: nextOrderId(orders),
       date: now(),
+      customerId: auth.currentUser?.uid,
       customerName: input.customerName.trim(),
       customerPhone: input.customerPhone.trim(),
       customerAddress: input.customerAddress,
@@ -1001,14 +1313,28 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       total: subtotal + deliveryFee,
       deliveryType: input.deliveryType,
       paymentMethod: input.paymentMethod,
+      paymentStatus: initialPaymentStatus,
+      razorpayOrderId: input.razorpayOrderId?.trim() || undefined,
       upiRefNumber: input.upiRefNumber?.trim() || undefined,
       status: 'Pending',
       notes: input.notes?.trim() || undefined,
-      timeline: [{ status: 'Pending', at: now(), note: 'Order placed by customer' }],
+      timeline: [
+        {
+          status: 'Pending',
+          at: now(),
+          note:
+            input.paymentMethod === 'RAZORPAY'
+              ? 'Order created — awaiting Razorpay payment verification'
+              : 'Order placed by customer',
+        },
+      ],
     };
 
-    // If seller is authenticated in this session, also decrement cloud stock
-    if (auth.currentUser && isSellerAuthed) {
+    // Save to Firebase Firestore `/orders/{orderId}` when Firebase user is authenticated
+    void syncNewOrderToFirestore(order);
+
+    // If seller is authenticated in this session and order isn't deferred, decrement cloud stock
+    if (auth.currentUser && isSellerAuthed && !input.deferCartClear) {
       for (const it of items) {
         const p = allSellerProducts.find((x) => x.id === it.productId);
         if (p) {
@@ -1019,13 +1345,99 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     setOrders((prev) => [order, ...prev]);
     setMyOrderIds((prev) => [order.id, ...prev]);
-    setLines((prev) =>
-      prev.filter((l) => !input.lines.some((x) => x.productId === l.productId))
-    );
+    if (!input.deferCartClear) {
+      setLines((prev) =>
+        prev.filter((l) => !input.lines.some((x) => x.productId === l.productId))
+      );
+    }
     return { ok: true, order };
   };
 
-  const transition = (id: string, patch: Partial<Order>, status: OrderStatus, note?: string) =>
+  /**
+   * Updates an order's paymentStatus ('PENDING' | 'PAID' | 'FAILED') and Razorpay/UPI references
+   * both in local state and in Firebase Firestore `/orders/{orderId}` after server-side verification.
+   */
+  const updateOrderPayment = async (orderId: string, patch: OrderPaymentPatch) => {
+    setOrders((prev) =>
+      prev.map((o) => {
+        if (o.id !== orderId) return o;
+        const nextMethod = patch.paymentMethod ?? o.paymentMethod;
+        const nextStatus = patch.paymentStatus;
+        const noteText =
+          patch.note ||
+          (nextStatus === 'PAID'
+            ? `Payment verified (${patch.razorpayPaymentId || patch.upiRefNumber || nextMethod})`
+            : nextStatus === 'FAILED'
+            ? 'Payment attempt failed or was declined'
+            : 'Payment pending verification');
+        return {
+          ...o,
+          paymentMethod: nextMethod,
+          paymentStatus: nextStatus,
+          razorpayOrderId: patch.razorpayOrderId ?? o.razorpayOrderId,
+          razorpayPaymentId: patch.razorpayPaymentId ?? o.razorpayPaymentId,
+          razorpaySignature: patch.razorpaySignature ?? o.razorpaySignature,
+          upiRefNumber: patch.upiRefNumber ?? o.upiRefNumber,
+          timeline: [...(o.timeline ?? []), { status: o.status, at: now(), note: noteText }],
+        };
+      })
+    );
+
+    if (patch.clearCartLines && patch.clearCartLines.length > 0) {
+      const clearIds = new Set(patch.clearCartLines.map((l) => l.productId));
+      setLines((prev) => prev.filter((l) => !clearIds.has(l.productId)));
+    }
+
+    // Sync payment update to Firebase Firestore `/orders/{orderId}`
+    if (auth.currentUser) {
+      try {
+        const firestoreUpdate: Record<string, unknown> = {
+          paymentStatus: patch.paymentStatus,
+          updatedAt: serverTimestamp(),
+        };
+        if (patch.paymentMethod) {
+          firestoreUpdate.paymentMethod = patch.paymentMethod;
+        }
+        if (patch.razorpayOrderId) {
+          firestoreUpdate.razorpayOrderId = patch.razorpayOrderId.slice(0, 80);
+        }
+        if (patch.razorpayPaymentId) {
+          firestoreUpdate.razorpayPaymentId = patch.razorpayPaymentId.slice(0, 80);
+        }
+        if (patch.razorpaySignature) {
+          firestoreUpdate.razorpaySignature = patch.razorpaySignature.slice(0, 160);
+        }
+        if (patch.upiRefNumber) {
+          firestoreUpdate.upiRefNumber = patch.upiRefNumber.slice(0, 60);
+        }
+        await updateDoc(doc(db, 'orders', orderId), firestoreUpdate);
+      } catch {
+        // If order doc was created before sign-in, create it now with verified payment fields
+        const target = orders.find((x) => x.id === orderId);
+        if (target && auth.currentUser) {
+          try {
+            const fullOrder: Order = {
+              ...target,
+              paymentMethod: patch.paymentMethod ?? target.paymentMethod,
+              paymentStatus: patch.paymentStatus,
+              razorpayOrderId: patch.razorpayOrderId ?? target.razorpayOrderId,
+              razorpayPaymentId: patch.razorpayPaymentId ?? target.razorpayPaymentId,
+              razorpaySignature: patch.razorpaySignature ?? target.razorpaySignature,
+              upiRefNumber: patch.upiRefNumber ?? target.upiRefNumber,
+            };
+            await setDoc(
+              doc(db, 'orders', orderId),
+              buildFirestoreOrderCreateDoc(fullOrder, auth.currentUser.uid)
+            );
+          } catch (err) {
+            handleFirestoreError(err, OperationType.WRITE, `orders/${orderId}`);
+          }
+        }
+      }
+    }
+  };
+
+  const transition = (id: string, patch: Partial<Order>, status: OrderStatus, note?: string) => {
     setOrders((prev) =>
       prev.map((o) =>
         o.id === id
@@ -1038,6 +1450,20 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
           : o
       )
     );
+
+    if (auth.currentUser) {
+      const firestorePatch: Record<string, unknown> = {
+        status,
+        updatedAt: serverTimestamp(),
+      };
+      if (patch.cancelReason) firestorePatch.cancelReason = patch.cancelReason.slice(0, 300);
+      if (patch.cancelledBy) firestorePatch.cancelledBy = patch.cancelledBy;
+      if (patch.trackingNumber) firestorePatch.trackingNumber = patch.trackingNumber.slice(0, 80);
+      void updateDoc(doc(db, 'orders', id), firestorePatch).catch(() => {
+        /* ignore if doc is local-only */
+      });
+    }
+  };
 
   const acceptOrder = (id: string) =>
     transition(id, {}, 'Ready to Ship', 'Nursery verified & confirmed order');
@@ -1084,6 +1510,9 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const shippedCount = count('Shipped');
   const deliveredCount = count('Delivered');
   const cancelledCount = count('Cancelled');
+  const paidOrdersCount = orders.filter(
+    (o) => o.status !== 'Cancelled' && o.paymentStatus === 'PAID'
+  ).length;
   const totalSales = orders
     .filter((o) => o.status !== 'Cancelled')
     .reduce((s, o) => s + o.total, 0);
@@ -1101,6 +1530,7 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         sellerLogout,
         customerUser,
         customerLogin,
+        customerGoogleSignIn,
         customerLogout,
         isAuthModalOpen,
         setAuthModalOpen,
@@ -1141,6 +1571,7 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateBannerConfig,
         orders,
         placeOrder,
+        updateOrderPayment,
         acceptOrder,
         cancelOrder,
         markOrderShipped,
@@ -1154,6 +1585,7 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         shippedCount,
         deliveredCount,
         cancelledCount,
+        paidOrdersCount,
         totalSales,
         activeOrdersCount: pendingOrdersCount + readyToShipCount,
         resetToDefaults,

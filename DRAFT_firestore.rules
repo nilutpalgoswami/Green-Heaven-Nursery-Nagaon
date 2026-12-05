@@ -143,6 +143,7 @@ service cloud.firestore {
         'total',
         'deliveryType',
         'paymentMethod',
+        'paymentStatus',
         'status',
         'createdAt',
         'updatedAt'
@@ -163,6 +164,10 @@ service cloud.firestore {
         'total',
         'deliveryType',
         'paymentMethod',
+        'paymentStatus',
+        'razorpayOrderId',
+        'razorpayPaymentId',
+        'razorpaySignature',
         'upiRefNumber',
         'status',
         'cancelReason',
@@ -191,7 +196,11 @@ service cloud.firestore {
         'Local Delivery (Nagaon)',
         'Express Courier (Assam)'
       ] &&
-      data.paymentMethod is string && data.paymentMethod.size() == 3 && data.paymentMethod == 'UPI' &&
+      data.paymentMethod is string && data.paymentMethod.size() >= 3 && data.paymentMethod.size() <= 20 && data.paymentMethod in ['RAZORPAY', 'UPI'] &&
+      data.paymentStatus is string && data.paymentStatus.size() >= 4 && data.paymentStatus.size() <= 20 && data.paymentStatus in ['PENDING', 'PAID', 'FAILED'] &&
+      (!('razorpayOrderId' in data) || (data.razorpayOrderId is string && data.razorpayOrderId.size() <= 80)) &&
+      (!('razorpayPaymentId' in data) || (data.razorpayPaymentId is string && data.razorpayPaymentId.size() <= 80)) &&
+      (!('razorpaySignature' in data) || (data.razorpaySignature is string && data.razorpaySignature.size() <= 160)) &&
       (!('upiRefNumber' in data) || (data.upiRefNumber is string && data.upiRefNumber.size() <= 60)) &&
       data.status is string && data.status.size() >= 5 && data.status.size() <= 30 &&
       data.status in ['Pending', 'Ready to Ship', 'Shipped', 'Delivered', 'Cancelled'] &&
@@ -286,7 +295,7 @@ service cloud.firestore {
         isValidId(orderId) &&
         isValidOrder(incoming()) &&
         incoming().id == orderId &&
-        incoming().customerId == request.auth.uid &&
+        (incoming().customerId == request.auth.uid || isAdmin()) &&
         incoming().status == 'Pending' &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
@@ -297,7 +306,7 @@ service cloud.firestore {
         incoming().customerId == existing().customerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          // Action 1: Customer cancelling their own Pending order or updating UTR
+          // Action 1: Customer cancelling their own Pending order or updating payment details
           (
             existing().customerId == request.auth.uid &&
             existing().status == 'Pending' &&
@@ -309,15 +318,27 @@ service cloud.firestore {
               ) ||
               (
                 incoming().status == 'Pending' &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['upiRefNumber', 'updatedAt'])
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'paymentMethod',
+                  'paymentStatus',
+                  'razorpayOrderId',
+                  'razorpayPaymentId',
+                  'razorpaySignature',
+                  'upiRefNumber',
+                  'updatedAt'
+                ])
               )
             )
           ) ||
-          // Action 2: Admin updating order lifecycle status, tracking, or cancellation
+          // Action 2: Admin updating order lifecycle status, payment status, tracking, or cancellation
           (
             isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'status',
+              'paymentStatus',
+              'razorpayOrderId',
+              'razorpayPaymentId',
+              'razorpaySignature',
               'cancelReason',
               'cancelledBy',
               'trackingNumber',

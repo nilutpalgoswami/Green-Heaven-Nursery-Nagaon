@@ -2,7 +2,12 @@ import React, { useState } from 'react';
 import {
   AlertCircle,
   Check,
+  CheckCircle2,
+  CreditCard,
+  Loader2,
+  RefreshCw,
   ShieldCheck,
+  Smartphone,
 } from 'lucide-react';
 import { deliveryFeeFor, useNursery } from '../context/NurseryContext';
 import { Link, navigate } from '../lib/router';
@@ -14,11 +19,13 @@ import {
   LOCAL_DELIVERY_FEE,
   SHOP,
   STORE_CONFIG,
-  UPI_VPA,
 } from '../config/storeConfig';
 import { PriceBox } from './CartPage';
 import { BotanicalImage } from '../components/shop/Bits';
-import { UpiPaymentPanel } from '../components/shop/UpiPaymentPanel';
+import {
+  createServerRazorpayOrder,
+  launchRazorpayStandardCheckout,
+} from '../lib/razorpayClient';
 
 const field =
   'w-full border border-[#E4E8E5] rounded-[8px] px-3 py-2.5 text-base sm:text-sm bg-white text-[#181C18] focus:border-[#1B4332] focus:outline-none';
@@ -31,15 +38,70 @@ const Err: React.FC<{ msg?: string }> = ({ msg }) =>
     </p>
   ) : null;
 
+const Section: React.FC<{ n: number; title: string; children: React.ReactNode }> = ({
+  n,
+  title,
+  children,
+}) => (
+  <section className="bg-white rounded-[12px] border border-[#E4E8E5] overflow-hidden">
+    <div className="px-4 sm:px-5 py-3.5 bg-[#F2F5F3] border-b border-[#E4E8E5] flex items-center gap-3">
+      <span className="w-6 h-6 rounded-full bg-[#1B4332] text-white text-xs font-bold flex items-center justify-center tabular-nums shrink-0">
+        {n}
+      </span>
+      <h2 className="font-sans font-bold text-sm sm:text-base text-[#181C18]">{title}</h2>
+    </div>
+    <div className="p-4 sm:p-5 space-y-4">{children}</div>
+  </section>
+);
+
+const Radio: React.FC<{
+  name: string;
+  checked: boolean;
+  onChange: () => void;
+  title: string;
+  sub: string;
+  right: string;
+  disabled?: boolean;
+}> = ({ name, checked, onChange, title, sub, right, disabled }) => (
+  <label
+    className={`flex items-start sm:items-center gap-3 p-3.5 rounded-[8px] border transition-colors ${
+      disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+    } ${
+      checked
+        ? 'border-[#1B4332] bg-[#E8F1EC]/60'
+        : 'border-[#E4E8E5] bg-white hover:bg-[#FAF9F6]'
+    }`}
+  >
+    <input
+      type="radio"
+      name={name}
+      checked={checked}
+      disabled={disabled}
+      onChange={onChange}
+      className="accent-[#1B4332] mt-1 sm:mt-0 shrink-0"
+    />
+    <span className="flex-1 min-w-0">
+      <span className="block font-semibold text-sm text-[#181C18] leading-snug">{title}</span>
+      <span className="block text-xs text-[#525B54] mt-0.5">{sub}</span>
+    </span>
+    {right && (
+      <span className="font-bold text-sm text-[#181C18] tabular-nums shrink-0">{right}</span>
+    )}
+  </label>
+);
+
 export const CheckoutPage: React.FC = () => {
   const {
     cart,
     cartTotal,
     cartHasOnlyServices,
     placeOrder,
+    updateOrderPayment,
     pushToast,
     customerUser,
     customerLogin,
+    customerGoogleSignIn,
+    firebaseUser,
     setAuthModalOpen,
   } = useNursery();
 
@@ -50,9 +112,14 @@ export const CheckoutPage: React.FC = () => {
   const [landmark, setLandmark] = useState('');
   const [notes, setNotes] = useState('');
   const [delivery, setDelivery] = useState<DeliveryType>('Local Delivery (Nagaon)');
-  const [utr, setUtr] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
+
+  // Razorpay Checkout lifecycle state (prevents duplicate orders & handles retries)
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [paymentStageText, setPaymentStageText] = useState('');
+  const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
+  const [paymentErrorBanner, setPaymentErrorBanner] = useState<string | null>(null);
 
   // Inline sign-in state when not signed in
   const [loginName, setLoginName] = useState('');
@@ -98,8 +165,19 @@ export const CheckoutPage: React.FC = () => {
       customerLogin({
         name: loginName.trim(),
         phone: loginPhone.trim(),
-        email: loginEmail.trim() || undefined,
+        email: loginEmail.trim() || firebaseUser?.email || undefined,
       });
+    };
+
+    const handleGoogleFill = async () => {
+      setLoginErr('');
+      const res = await customerGoogleSignIn();
+      if (res.ok) {
+        if (res.name && !loginName) setLoginName(res.name);
+        if (res.email && !loginEmail) setLoginEmail(res.email);
+      } else if (res.error) {
+        setLoginErr(res.error);
+      }
     };
 
     return (
@@ -116,6 +194,19 @@ export const CheckoutPage: React.FC = () => {
               Please sign in with your name and mobile number to proceed with your Green Heaven Nursery order.
             </p>
           </div>
+
+          <button
+            type="button"
+            onClick={handleGoogleFill}
+            className="w-full py-2.5 px-4 rounded-[8px] border border-[#E4E8E5] bg-[#FAF9F6] hover:bg-[#F2F5F3] text-xs font-semibold text-[#181C18] flex items-center justify-center gap-2 transition-colors"
+          >
+            <CheckCircle2 className="w-4 h-4 text-[#1E7E4E]" />
+            <span>
+              {firebaseUser
+                ? `Connected Google Account (${firebaseUser.email})`
+                : 'Connect Google Account for Cloud Order Sync'}
+            </span>
+          </button>
 
           <form onSubmit={handleInlineSignIn} className="space-y-4">
             <div>
@@ -205,6 +296,7 @@ export const CheckoutPage: React.FC = () => {
 
   const pickDelivery = (d: DeliveryType) => {
     setDelivery(d);
+    setActiveOrderId(null);
   };
 
   const validate = () => {
@@ -221,98 +313,187 @@ export const CheckoutPage: React.FC = () => {
         e.pin =
           'Nagaon Local Delivery is for Nagaon PIN codes (7820xx). Select All-India / Assam Courier for your PIN.';
       }
-      if (addr.trim().length < 6) e.addr = 'Enter your complete delivery address (house, street, area)';
+      if (addr.trim().length < 6)
+        e.addr = 'Enter your complete delivery address (house, street, area)';
     }
     setErrors(e);
     return Object.keys(e).length === 0;
   };
 
-  const submit = () => {
+  const buildFullAddress = () =>
+    pickup || cartHasOnlyServices
+      ? `Store Pickup / Visit: ${SHOP.address}`
+      : [
+          addr.trim(),
+          landmark.trim() && `Landmark: ${landmark.trim()}`,
+          `PIN ${pin}`,
+        ]
+          .filter(Boolean)
+          .join(', ');
+
+  const handleRazorpayCheckout = async () => {
+    if (isProcessingPayment) return;
     setFormError('');
+    setPaymentErrorBanner(null);
+
     if (!validate()) {
-      setFormError('Please review the highlighted fields before placing your order.');
+      setFormError('Please review the highlighted fields before proceeding to payment.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    const full =
-      pickup || cartHasOnlyServices
-        ? `Store Pickup / Visit: ${SHOP.address}`
-        : [
-            addr.trim(),
-            landmark.trim() && `Landmark: ${landmark.trim()}`,
-            `PIN ${pin}`,
-          ]
-            .filter(Boolean)
-            .join(', ');
 
-    const res = placeOrder({
-      customerName: name,
-      customerPhone: phone,
-      customerAddress: full,
-      pincode: pickup ? undefined : pin,
-      lines: cart.map((c) => ({ productId: c.product.id, quantity: c.quantity })),
+    const orderLines = cart.map((c) => ({ productId: c.product.id, quantity: c.quantity }));
+    const fullAddress = buildFullAddress();
+
+    setIsProcessingPayment(true);
+    setPaymentStageText('Creating secure order & validating prices on server...');
+
+    // 1. Create or reuse pending order (prevents duplicate orders on retry)
+    let currentOrderId = activeOrderId;
+    if (!currentOrderId) {
+      const placed = placeOrder({
+        customerName: name,
+        customerPhone: phone,
+        customerAddress: fullAddress,
+        pincode: pickup ? undefined : pin,
+        lines: orderLines,
+        deliveryType: delivery,
+        paymentMethod: 'RAZORPAY',
+        paymentStatus: 'PENDING',
+        notes,
+        deferCartClear: true,
+      });
+
+      if (!placed.ok) {
+        setIsProcessingPayment(false);
+        setPaymentStageText('');
+        setFormError(placed.error);
+        pushToast({ message: placed.error });
+        return;
+      }
+      currentOrderId = placed.order.id;
+      setActiveOrderId(currentOrderId);
+    }
+
+    // 2. Request Razorpay order from secure backend (server calculates amount from trusted catalog prices)
+    const serverOrder = await createServerRazorpayOrder({
+      orderId: currentOrderId,
+      lines: orderLines,
       deliveryType: delivery,
-      paymentMethod: 'UPI',
-      upiRefNumber: utr,
-      notes,
+      customerName: name.trim(),
+      customerPhone: phone.trim(),
     });
 
-    if (!res.ok) {
-      setFormError(res.error);
-      pushToast({ message: res.error });
+    if (serverOrder.alreadyPaid) {
+      await updateOrderPayment(currentOrderId, {
+        paymentMethod: 'RAZORPAY',
+        paymentStatus: 'PAID',
+        razorpayOrderId: serverOrder.razorpayOrderId,
+        razorpayPaymentId: serverOrder.razorpayPaymentId,
+        note: 'Payment already verified on server',
+        clearCartLines: orderLines,
+      });
+      setIsProcessingPayment(false);
+      setPaymentStageText('');
+      navigate(`/order/${currentOrderId}?placed=1`);
       return;
     }
-    navigate(`/order/${res.order.id}?placed=1`);
+
+    if (!serverOrder.ok || !serverOrder.razorpayOrderId || !serverOrder.keyId || !serverOrder.amount) {
+      setIsProcessingPayment(false);
+      setPaymentStageText('');
+      const errMsg =
+        serverOrder.error ||
+        'Unable to initialize Razorpay payment gateway. Please check your connection and try again.';
+      setPaymentErrorBanner(errMsg);
+      pushToast({ message: errMsg });
+      return;
+    }
+
+    // Save the Razorpay Order ID on the pending order record in Firestore
+    await updateOrderPayment(currentOrderId, {
+      paymentMethod: 'RAZORPAY',
+      paymentStatus: 'PENDING',
+      razorpayOrderId: serverOrder.razorpayOrderId,
+      note: `Razorpay order ${serverOrder.razorpayOrderId} created (${inr(
+        serverOrder.calculatedTotal ?? total
+      )})`,
+    });
+
+    setPaymentStageText('Opening Razorpay Standard Checkout...');
+
+    // 3. Open Razorpay Standard Checkout modal
+    const launchResult = await launchRazorpayStandardCheckout({
+      keyId: serverOrder.keyId,
+      razorpayOrderId: serverOrder.razorpayOrderId,
+      amountInPaise: serverOrder.amount,
+      currency: serverOrder.currency || 'INR',
+      nurseryOrderId: currentOrderId,
+      customerName: name.trim(),
+      customerPhone: phone.trim(),
+      customerEmail: customerUser.email || firebaseUser?.email || undefined,
+      description: `Order ${currentOrderId} · ${cart.length} item(s)`,
+      onVerifiedSuccess: async (verified) => {
+        setPaymentStageText('Payment signature verified! Finalizing order...');
+        await updateOrderPayment(currentOrderId!, {
+          paymentMethod: 'RAZORPAY',
+          paymentStatus: 'PAID',
+          razorpayOrderId: verified.razorpayOrderId || serverOrder.razorpayOrderId,
+          razorpayPaymentId: verified.razorpayPaymentId,
+          razorpaySignature: verified.razorpaySignature,
+          note: `Razorpay payment verified (${verified.razorpayPaymentId})`,
+          clearCartLines: orderLines,
+        });
+        setIsProcessingPayment(false);
+        setPaymentStageText('');
+        pushToast({ message: `Payment verified! Order ${currentOrderId} confirmed.` });
+        navigate(`/order/${currentOrderId}?placed=1`);
+      },
+      onVerificationFailed: async (errorMsg, paymentId) => {
+        await updateOrderPayment(currentOrderId!, {
+          paymentMethod: 'RAZORPAY',
+          paymentStatus: 'FAILED',
+          razorpayOrderId: serverOrder.razorpayOrderId,
+          razorpayPaymentId: paymentId,
+          note: `Signature verification failed: ${errorMsg}`,
+        });
+        setIsProcessingPayment(false);
+        setPaymentStageText('');
+        setPaymentErrorBanner(
+          `Payment verification failed: ${errorMsg}. Your order ${currentOrderId} is saved as FAILED/PENDING. You can retry safely below.`
+        );
+      },
+      onPaymentFailed: async (errorMsg, paymentId) => {
+        await updateOrderPayment(currentOrderId!, {
+          paymentMethod: 'RAZORPAY',
+          paymentStatus: 'FAILED',
+          razorpayOrderId: serverOrder.razorpayOrderId,
+          razorpayPaymentId: paymentId,
+          note: `Payment failed: ${errorMsg}`,
+        });
+        setIsProcessingPayment(false);
+        setPaymentStageText('');
+        setPaymentErrorBanner(
+          `Payment was not completed (${errorMsg}). You can retry Razorpay checkout below.`
+        );
+      },
+      onDismissed: () => {
+        setIsProcessingPayment(false);
+        setPaymentStageText('');
+        setPaymentErrorBanner(
+          `Checkout window was closed before completing payment for order ${currentOrderId}. Click "Retry Razorpay Payment" below whenever you are ready.`
+        );
+      },
+    });
+
+    if (!launchResult.launched) {
+      setIsProcessingPayment(false);
+      setPaymentStageText('');
+      setPaymentErrorBanner(
+        launchResult.error || 'Could not launch Razorpay Checkout window.'
+      );
+    }
   };
-
-  const Section: React.FC<{ n: number; title: string; children: React.ReactNode }> = ({
-    n,
-    title,
-    children,
-  }) => (
-    <section className="bg-white rounded-[12px] border border-[#E4E8E5] overflow-hidden">
-      <div className="px-4 sm:px-5 py-3.5 bg-[#F2F5F3] border-b border-[#E4E8E5] flex items-center gap-3">
-        <span className="w-6 h-6 rounded-full bg-[#1B4332] text-white text-xs font-bold flex items-center justify-center tabular-nums shrink-0">
-          {n}
-        </span>
-        <h2 className="font-sans font-bold text-sm sm:text-base text-[#181C18]">{title}</h2>
-      </div>
-      <div className="p-4 sm:p-5 space-y-4">{children}</div>
-    </section>
-  );
-
-  const Radio: React.FC<{
-    checked: boolean;
-    onChange: () => void;
-    title: string;
-    sub: string;
-    right: string;
-    disabled?: boolean;
-  }> = ({ checked, onChange, title, sub, right, disabled }) => (
-    <label
-      className={`flex items-start sm:items-center gap-3 p-3.5 rounded-[8px] border transition-colors ${
-        disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
-      } ${
-        checked
-          ? 'border-[#1B4332] bg-[#E8F1EC]/60'
-          : 'border-[#E4E8E5] bg-white hover:bg-[#FAF9F6]'
-      }`}
-    >
-      <input
-        type="radio"
-        name={title.slice(0, 8)}
-        checked={checked}
-        disabled={disabled}
-        onChange={onChange}
-        className="accent-[#1B4332] mt-1 sm:mt-0 shrink-0"
-      />
-      <span className="flex-1 min-w-0">
-        <span className="block font-semibold text-sm text-[#181C18] leading-snug">{title}</span>
-        <span className="block text-xs text-[#525B54] mt-0.5">{sub}</span>
-      </span>
-      {right && <span className="font-bold text-sm text-[#181C18] tabular-nums shrink-0">{right}</span>}
-    </label>
-  );
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-28 lg:pb-8 grid lg:grid-cols-3 gap-5 sm:gap-6 items-start">
@@ -331,6 +512,40 @@ export const CheckoutPage: React.FC = () => {
           >
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{formError}</span>
+          </div>
+        )}
+
+        {paymentErrorBanner && (
+          <div
+            role="alert"
+            className="p-4 rounded-[12px] bg-[#FEF3C7] border border-[#B45309]/40 text-[#92400E] text-xs sm:text-sm space-y-3"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="font-bold text-[#78350F]">Payment Not Completed</div>
+                <p>{paymentErrorBanner}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5 pl-7">
+              <button
+                type="button"
+                onClick={() => void handleRazorpayCheckout()}
+                disabled={isProcessingPayment}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-[#1B4332] hover:bg-[#133124] text-white text-xs font-semibold transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retry Razorpay Payment</span>
+              </button>
+              {activeOrderId && (
+                <Link
+                  to={`/order/${activeOrderId}`}
+                  className="text-xs font-semibold text-[#1B4332] underline"
+                >
+                  View Order #{activeOrderId}
+                </Link>
+              )}
+            </div>
           </div>
         )}
 
@@ -375,6 +590,7 @@ export const CheckoutPage: React.FC = () => {
             {!cartHasOnlyServices && (
               <>
                 <Radio
+                  name="delivery_method"
                   checked={delivery === 'Local Delivery (Nagaon)'}
                   onChange={() => pickDelivery('Local Delivery (Nagaon)')}
                   title="Nagaon Local Nursery Delivery (PIN 7820xx)"
@@ -382,6 +598,7 @@ export const CheckoutPage: React.FC = () => {
                   right={cartTotal >= FREE_DELIVERY_ABOVE ? 'FREE' : inr(LOCAL_DELIVERY_FEE)}
                 />
                 <Radio
+                  name="delivery_method"
                   checked={delivery === 'Express Courier (Assam)'}
                   onChange={() => pickDelivery('Express Courier (Assam)')}
                   title="Assam & All-India Live-Plant Safe Courier"
@@ -391,6 +608,7 @@ export const CheckoutPage: React.FC = () => {
               </>
             )}
             <Radio
+              name="delivery_method"
               checked={pickup || cartHasOnlyServices}
               onChange={() => pickDelivery('Nursery Pickup (Kawaimari)')}
               title={
@@ -411,11 +629,16 @@ export const CheckoutPage: React.FC = () => {
                 </label>
                 <input
                   id="pin"
+                  type="text"
                   value={pin}
                   onChange={(e) => {
                     const nextPin = e.target.value.replace(/\D/g, '').slice(0, 6);
                     setPin(nextPin);
-                    if (nextPin.length === 6 && !nextPin.startsWith('7820') && delivery === 'Local Delivery (Nagaon)') {
+                    if (
+                      nextPin.length === 6 &&
+                      !nextPin.startsWith('7820') &&
+                      delivery === 'Local Delivery (Nagaon)'
+                    ) {
                       pickDelivery('Express Courier (Assam)');
                     }
                   }}
@@ -444,6 +667,7 @@ export const CheckoutPage: React.FC = () => {
                 </label>
                 <input
                   id="landmark"
+                  type="text"
                   value={landmark}
                   onChange={(e) => setLandmark(e.target.value)}
                   placeholder="Near school, road, or market"
@@ -475,6 +699,7 @@ export const CheckoutPage: React.FC = () => {
             </label>
             <input
               id="notes"
+              type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g. Gift note or preferred delivery time window"
@@ -483,23 +708,38 @@ export const CheckoutPage: React.FC = () => {
           </div>
         </Section>
 
-        {/* Step 3: Payment (Strictly UPI Prepaid Only) */}
-        <Section n={3} title="Payment Method (100% UPI Prepaid Only)">
-          <div className="p-3.5 rounded-[8px] border border-[#348E38] bg-[#E8F5E9]/70 flex items-center justify-between gap-3">
-            <div>
-              <div className="font-bold text-sm text-[#0F4229]">
-                Instant UPI Prepaid Payment ({UPI_VPA})
+        {/* Step 3: Payment Method (Razorpay Standard Checkout Only) */}
+        <Section n={3} title="Payment Method (Razorpay Secure Checkout)">
+          <div className="p-4 rounded-[10px] border border-[#1B4332] bg-[#E8F1EC]/70 flex items-start gap-3">
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-sm text-[#0F4229] flex items-center gap-1.5">
+                  <CreditCard className="w-4 h-4 text-[#1B4332]" />
+                  <span>Razorpay Standard Checkout (Instant Auto-Verification)</span>
+                </span>
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#1B4332] text-white">
+                  100% Secure Prepaid
+                </span>
               </div>
-              <div className="text-xs text-[#525B54] mt-0.5">
-                Verified Merchant: {STORE_CONFIG.merchantPayeeName} · {STORE_CONFIG.supportedUpiApps.join(', ')}
+              <p className="text-xs text-[#525B54] mt-1">
+                Pay seamlessly via UPI (Google Pay, PhonePe, Paytm, BHIM), Debit/Credit Cards, or Netbanking with automatic server-side payment verification.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                {['UPI / GPay / PhonePe', 'Debit & Credit Cards', 'Netbanking'].map((badge) => (
+                  <span
+                    key={badge}
+                    className="text-[11px] font-medium px-2.5 py-1 rounded-[6px] bg-white border border-[#E4E8E5] text-[#181C18] flex items-center gap-1"
+                  >
+                    <Smartphone className="w-3 h-3 text-[#1E7E4E]" />
+                    {badge}
+                  </span>
+                ))}
               </div>
             </div>
             <span className="font-bold text-sm text-[#0F4229] tabular-nums shrink-0">
               {inr(total)}
             </span>
           </div>
-
-          <UpiPaymentPanel total={total} utr={utr} onUtrChange={setUtr} />
         </Section>
       </div>
 
@@ -537,7 +777,7 @@ export const CheckoutPage: React.FC = () => {
               <span>{fee === 0 ? 'FREE' : inr(fee)}</span>
             </div>
             <div className="flex justify-between text-base font-bold text-[#181C18] pt-2 border-t border-[#E4E8E5]">
-              <span>Total Payable (UPI Prepaid)</span>
+              <span>Total Payable (Razorpay)</span>
               <span>{inr(total)}</span>
             </div>
           </div>
@@ -547,11 +787,21 @@ export const CheckoutPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={submit}
-          className="hidden lg:flex w-full bg-[#348E38] hover:bg-[#2A742E] active:bg-[#0F4229] text-white font-semibold py-3.5 px-5 rounded-[8px] text-sm transition-colors items-center justify-center gap-2 tabular-nums"
+          onClick={() => void handleRazorpayCheckout()}
+          disabled={isProcessingPayment}
+          className="hidden lg:flex w-full bg-[#348E38] hover:bg-[#2A742E] active:bg-[#0F4229] disabled:opacity-60 text-white font-semibold py-3.5 px-5 rounded-[8px] text-sm transition-colors items-center justify-center gap-2 tabular-nums"
         >
-          <ShieldCheck className="w-4 h-4" />
-          <span>Place UPI Prepaid Order · {inr(total)}</span>
+          {isProcessingPayment ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>{paymentStageText || 'Processing Payment...'}</span>
+            </>
+          ) : (
+            <>
+              <ShieldCheck className="w-4 h-4" />
+              <span>Pay Now with Razorpay · {inr(total)}</span>
+            </>
+          )}
         </button>
 
         <p className="text-xs text-[#525B54] text-center leading-relaxed">
@@ -566,19 +816,28 @@ export const CheckoutPage: React.FC = () => {
       {/* Mobile Sticky Bottom Place Order Bar */}
       <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E4E8E5] px-4 py-3 shadow-lg flex items-center justify-between gap-3">
         <div>
-          <div className="text-[11px] text-[#525B54] font-medium">Total Payable (UPI Prepaid)</div>
+          <div className="text-[11px] text-[#525B54] font-medium">Total Payable (Razorpay)</div>
           <div className="text-lg font-bold text-[#181C18] tabular-nums">{inr(total)}</div>
         </div>
         <button
           type="button"
-          onClick={submit}
-          className="flex-1 max-w-[240px] bg-[#348E38] active:bg-[#0F4229] text-white font-semibold py-3 px-5 rounded-[8px] text-sm flex items-center justify-center gap-2 tabular-nums"
+          onClick={() => void handleRazorpayCheckout()}
+          disabled={isProcessingPayment}
+          className="flex-1 max-w-[250px] bg-[#348E38] active:bg-[#0F4229] disabled:opacity-60 text-white font-semibold py-3 px-4 rounded-[8px] text-sm flex items-center justify-center gap-2 tabular-nums"
         >
-          <ShieldCheck className="w-4 h-4 shrink-0" />
-          <span>Place UPI Order</span>
+          {isProcessingPayment ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              <span className="truncate">Verifying...</span>
+            </>
+          ) : (
+            <>
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              <span>Pay with Razorpay</span>
+            </>
+          )}
         </button>
       </div>
     </div>
   );
 };
-

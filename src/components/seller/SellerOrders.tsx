@@ -35,6 +35,7 @@ export const SellerOrders: React.FC<{ initialTab?: OrderStatus }> = ({ initialTa
   } = useNursery();
 
   const [activeTab, setActiveTab] = useState<OrderStatus>(initialTab);
+  const [paymentFilter, setPaymentFilter] = useState<'ALL' | 'PAID' | 'PENDING' | 'FAILED'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [selectedLabelOrder, setSelectedLabelOrder] = useState<Order | null>(null);
@@ -43,16 +44,21 @@ export const SellerOrders: React.FC<{ initialTab?: OrderStatus }> = ({ initialTa
   const [cancelModalOrderId, setCancelModalOrderId] = useState<string | null>(null);
   const [cancelReasonText, setCancelReasonText] = useState('Out of stock in nursery');
 
-  // Filter orders by active lifecycle tab and search query
+  // Filter orders by active lifecycle tab, payment status, and search query
   const filteredOrders = orders.filter((o) => {
     const matchesTab = o.status === activeTab;
+    const matchesPayment =
+      paymentFilter === 'ALL' || (o.paymentStatus || 'PENDING') === paymentFilter;
+    const q = searchQuery.trim().toLowerCase();
     const matchesQuery =
-      searchQuery.trim() === '' ||
-      o.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      o.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      o.customerPhone.includes(searchQuery) ||
-      o.customerAddress.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesTab && matchesQuery;
+      q === '' ||
+      o.id.toLowerCase().includes(q) ||
+      o.customerName.toLowerCase().includes(q) ||
+      o.customerPhone.includes(q) ||
+      o.customerAddress.toLowerCase().includes(q) ||
+      (o.razorpayOrderId && o.razorpayOrderId.toLowerCase().includes(q)) ||
+      (o.razorpayPaymentId && o.razorpayPaymentId.toLowerCase().includes(q));
+    return matchesTab && matchesPayment && matchesQuery;
   });
 
   const handleConfirmCancel = () => {
@@ -64,27 +70,43 @@ export const SellerOrders: React.FC<{ initialTab?: OrderStatus }> = ({ initialTa
 
   return (
     <div className="space-y-6">
-      {/* Top Bar with Search & Quick Summary */}
+      {/* Top Bar with Search & Payment Status Filter */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-stone-200 shadow-sm">
         <div>
           <h3 className="font-bold text-base text-stone-900">
-            Order Management System
+            Order Management System (Razorpay &amp; UPI)
           </h3>
           <p className="text-xs text-stone-500 mt-0.5">
-            Process Nagaon customer orders through the standard seller lifecycle.
+            View verified paid orders, customer details, Razorpay transaction IDs, and dispatch status.
           </p>
         </div>
 
-        {/* Search */}
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
-          <input
-            type="text"
-            placeholder="Search by Order ID, name, phone..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-500"
-          />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            aria-label="Filter by payment status"
+            value={paymentFilter}
+            onChange={(e) =>
+              setPaymentFilter(e.target.value as 'ALL' | 'PAID' | 'PENDING' | 'FAILED')
+            }
+            className="px-3 py-2 text-xs font-semibold bg-stone-50 border border-stone-200 rounded-xl text-stone-800 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+          >
+            <option value="ALL">All Payment Statuses</option>
+            <option value="PAID">Paid (Verified) Only</option>
+            <option value="PENDING">Payment Pending</option>
+            <option value="FAILED">Payment Failed</option>
+          </select>
+
+          {/* Search */}
+          <div className="relative w-full sm:w-64">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
+            <input
+              type="text"
+              placeholder="Search Order, Razorpay ID, phone..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 text-xs bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-amber-500"
+            />
+          </div>
         </div>
       </div>
 
@@ -284,17 +306,53 @@ export const SellerOrders: React.FC<{ initialTab?: OrderStatus }> = ({ initialTa
                         {/* Payment Status */}
                         <td className="py-3.5 px-4 align-top">
                           <div className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                            <span className="font-bold text-emerald-800 text-[11px]">
-                              UPI Verified
+                            <span
+                              className={`w-2 h-2 rounded-full ${
+                                order.paymentStatus === 'PAID'
+                                  ? 'bg-emerald-500'
+                                  : order.paymentStatus === 'FAILED'
+                                  ? 'bg-rose-500'
+                                  : 'bg-amber-500'
+                              }`}
+                            />
+                            <span
+                              className={`font-bold text-[11px] ${
+                                order.paymentStatus === 'PAID'
+                                  ? 'text-emerald-800'
+                                  : order.paymentStatus === 'FAILED'
+                                  ? 'text-rose-700'
+                                  : 'text-amber-700'
+                              }`}
+                            >
+                              {order.paymentStatus || 'PENDING'}{' '}
+                              {order.paymentStatus === 'PAID' ? '✓' : ''}
                             </span>
                           </div>
                           <div className="text-[10px] text-stone-500 font-mono mt-0.5">
-                            Pay: {order.paymentMethod}
+                            Method: {order.paymentMethod}
                           </div>
+                          {order.razorpayPaymentId && (
+                            <div
+                              className="text-[10px] text-stone-600 font-mono truncate max-w-[140px]"
+                              title={order.razorpayPaymentId}
+                            >
+                              PayID: {order.razorpayPaymentId}
+                            </div>
+                          )}
+                          {order.razorpayOrderId && (
+                            <div
+                              className="text-[10px] text-stone-400 font-mono truncate max-w-[140px]"
+                              title={order.razorpayOrderId}
+                            >
+                              OrdID: {order.razorpayOrderId}
+                            </div>
+                          )}
                           {order.upiRefNumber && (
-                            <div className="text-[10px] text-stone-400 font-mono truncate max-w-[120px]" title={order.upiRefNumber}>
-                              Ref: {order.upiRefNumber}
+                            <div
+                              className="text-[10px] text-stone-400 font-mono truncate max-w-[140px]"
+                              title={order.upiRefNumber}
+                            >
+                              UTR: {order.upiRefNumber}
                             </div>
                           )}
                         </td>
@@ -368,7 +426,8 @@ export const SellerOrders: React.FC<{ initialTab?: OrderStatus }> = ({ initialTa
                             {/* CANCELLED TAB: Reason badge */}
                             {order.status === 'Cancelled' && (
                               <div className="text-[11px] text-rose-600 italic">
-                                {order.cancelledBy === 'customer' ? '(Customer) ' : ''}{order.cancelReason || 'Cancelled by seller'}
+                                {order.cancelledBy === 'customer' ? '(Customer) ' : ''}
+                                {order.cancelReason || 'Cancelled by seller'}
                               </div>
                             )}
                           </div>
@@ -436,9 +495,42 @@ export const SellerOrders: React.FC<{ initialTab?: OrderStatus }> = ({ initialTa
                                   </div>
                                 )}
 
-                                <div className="pt-2 flex items-center justify-between border-t border-stone-100 text-[11px] text-stone-500">
-                                  <span>Routing / Tracking: <strong>{order.trackingNumber || 'Unassigned'}</strong></span>
-                                  <span>Payment: <strong>{order.paymentMethod}{order.upiRefNumber ? ` · Ref ${order.upiRefNumber}` : order.paymentMethod === 'UPI' ? ' · ref not provided, verify in your UPI app' : ''}</strong></span>
+                                <div className="p-2.5 rounded-lg bg-stone-50 border border-stone-200 space-y-1 font-mono text-[11px] text-stone-700">
+                                  <div>
+                                    Payment Status:{' '}
+                                    <strong
+                                      className={
+                                        order.paymentStatus === 'PAID'
+                                          ? 'text-emerald-700'
+                                          : order.paymentStatus === 'FAILED'
+                                          ? 'text-rose-700'
+                                          : 'text-amber-700'
+                                      }
+                                    >
+                                      {order.paymentStatus || 'PENDING'}
+                                    </strong>{' '}
+                                    ({order.paymentMethod})
+                                  </div>
+                                  {order.razorpayOrderId && (
+                                    <div>
+                                      Razorpay Order ID: <strong>{order.razorpayOrderId}</strong>
+                                    </div>
+                                  )}
+                                  {order.razorpayPaymentId && (
+                                    <div>
+                                      Razorpay Payment ID:{' '}
+                                      <strong>{order.razorpayPaymentId}</strong>
+                                    </div>
+                                  )}
+                                  {order.upiRefNumber && (
+                                    <div>
+                                      UPI UTR Ref: <strong>{order.upiRefNumber}</strong>
+                                    </div>
+                                  )}
+                                  <div>
+                                    Tracking:{' '}
+                                    <strong>{order.trackingNumber || 'Unassigned'}</strong>
+                                  </div>
                                 </div>
                               </div>
                             </div>

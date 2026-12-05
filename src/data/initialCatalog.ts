@@ -1,4 +1,4 @@
-import { Product, Order } from '../types/nursery';
+import type { Product, Order } from '../types/nursery.ts';
 
 export const INITIAL_PRODUCTS: Product[] = [
   // 1. Indoor Plants
@@ -312,6 +312,7 @@ export const INITIAL_ORDERS: Order[] = [
     total: 639,
     deliveryType: 'Local Delivery (Nagaon)',
     paymentMethod: 'UPI',
+    paymentStatus: 'PAID',
     upiRefNumber: '382940192834',
     status: 'Pending',
     notes: 'Please pack fresh healthy saplings with moist root-balls.',
@@ -343,7 +344,10 @@ export const INITIAL_ORDERS: Order[] = [
     deliveryFee: 0,
     total: 1210,
     deliveryType: 'Nursery Pickup (Kawaimari)',
-    paymentMethod: 'UPI',
+    paymentMethod: 'RAZORPAY',
+    paymentStatus: 'PAID',
+    razorpayOrderId: 'order_P9aK1x8Lz2mN9q',
+    razorpayPaymentId: 'pay_P9aK9y4Wz1pM3x',
     upiRefNumber: '772819283746',
     status: 'Ready to Ship',
     notes: 'Customer will collect by car around 5:00 PM.',
@@ -375,7 +379,10 @@ export const INITIAL_ORDERS: Order[] = [
     deliveryFee: 0,
     total: 938,
     deliveryType: 'Local Delivery (Nagaon)',
-    paymentMethod: 'UPI',
+    paymentMethod: 'RAZORPAY',
+    paymentStatus: 'PAID',
+    razorpayOrderId: 'order_P8xL3m7Qw9kR2v',
+    razorpayPaymentId: 'pay_P8xL8n2Ty5jB1c',
     upiRefNumber: '998811223344',
     status: 'Shipped',
     trackingNumber: 'GHN-LOCAL-NGN-041',
@@ -401,6 +408,7 @@ export const INITIAL_ORDERS: Order[] = [
     total: 600,
     deliveryType: 'Express Courier (Assam)',
     paymentMethod: 'UPI',
+    paymentStatus: 'PENDING',
     status: 'Cancelled',
     cancelledBy: 'customer',
     cancelReason: 'Customer requested cancellation due to travel out of town.',

@@ -258,8 +258,29 @@
         "paymentMethod": {
           "type": "string",
           "maxLength": 20,
-          "enum": ["UPI"],
-          "description": "Payment method (strictly UPI Prepaid)"
+          "enum": ["RAZORPAY", "UPI"],
+          "description": "Payment method (Razorpay Standard Checkout or Direct UPI)"
+        },
+        "paymentStatus": {
+          "type": "string",
+          "maxLength": 20,
+          "enum": ["PENDING", "PAID", "FAILED"],
+          "description": "Server-verified payment status"
+        },
+        "razorpayOrderId": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Razorpay Order ID (order_...)"
+        },
+        "razorpayPaymentId": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Razorpay Payment ID (pay_...)"
+        },
+        "razorpaySignature": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Server-verified Razorpay HMAC-SHA256 signature"
         },
         "upiRefNumber": {
           "type": "string",
@@ -325,6 +346,7 @@
         "total",
         "deliveryType",
         "paymentMethod",
+        "paymentStatus",
         "status",
         "createdAt",
         "updatedAt"

@@ -92,7 +92,9 @@ export type DeliveryType =
   | 'Local Delivery (Nagaon)'
   | 'Express Courier (Assam)';
 
-export type PaymentMethod = 'UPI';
+export type PaymentMethod = 'RAZORPAY' | 'UPI';
+
+export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED';
 
 export interface TimelineEntry {
   status: OrderStatus;
@@ -103,6 +105,7 @@ export interface TimelineEntry {
 export interface Order {
   id: string;
   date: string;
+  customerId?: string;
   customerName: string;
   customerPhone: string;
   customerAddress: string;
@@ -113,6 +116,10 @@ export interface Order {
   total: number;
   deliveryType: DeliveryType;
   paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  razorpaySignature?: string;
   upiRefNumber?: string;
   status: OrderStatus;
   cancelReason?: string;
@@ -130,8 +137,12 @@ export interface NewOrderInput {
   lines: StoredCartLine[];
   deliveryType: DeliveryType;
   paymentMethod: PaymentMethod;
+  paymentStatus?: PaymentStatus;
+  razorpayOrderId?: string;
   upiRefNumber?: string;
   notes?: string;
+  /** When true, keeps items in cart until Razorpay payment is verified */
+  deferCartClear?: boolean;
 }
 
 export type PlaceOrderResult =

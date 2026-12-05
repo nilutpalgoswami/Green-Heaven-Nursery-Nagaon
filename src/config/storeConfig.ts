@@ -92,7 +92,7 @@ export function buildAndroidUpiIntent(packageName: string): string {
 }
 
 export const SELLER_PASSCODE: string =
-  (import.meta.env.VITE_SELLER_PASSCODE as string | undefined)?.trim() || 'greenheaven';
+  (import.meta.env?.VITE_SELLER_PASSCODE as string | undefined)?.trim() || 'greenheaven';
 
 export const FREE_DELIVERY_ABOVE = STORE_CONFIG.SHIPPING_RULES.freeDeliveryThreshold;
 export const LOCAL_DELIVERY_FEE = STORE_CONFIG.SHIPPING_RULES.localDeliveryFee;

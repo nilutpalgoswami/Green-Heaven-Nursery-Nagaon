@@ -375,8 +375,15 @@ export const SlideOverCartDrawer: React.FC = () => {
 };
 
 export const CustomerAuthModal: React.FC = () => {
-  const { isAuthModalOpen, setAuthModalOpen, customerUser, customerLogin, customerLogout } =
-    useNursery();
+  const {
+    isAuthModalOpen,
+    setAuthModalOpen,
+    customerUser,
+    customerLogin,
+    customerGoogleSignIn,
+    firebaseUser,
+    customerLogout,
+  } = useNursery();
   const [name, setName] = useState(customerUser?.name ?? '');
   const [phone, setPhone] = useState(customerUser?.phone ?? '');
   const [address, setAddress] = useState(customerUser?.defaultAddress ?? '');
@@ -398,9 +405,20 @@ export const CustomerAuthModal: React.FC = () => {
     customerLogin({
       name: name.trim(),
       phone: phone.trim(),
+      email: firebaseUser?.email || customerUser?.email || undefined,
       defaultAddress: address.trim() || undefined,
       defaultPincode: pincode.trim() || undefined,
     });
+  };
+
+  const handleConnectGoogle = async () => {
+    setErr('');
+    const res = await customerGoogleSignIn();
+    if (res.ok && res.name && !name) {
+      setName(res.name);
+    } else if (res.error) {
+      setErr(res.error);
+    }
   };
 
   return (
@@ -433,6 +451,11 @@ export const CustomerAuthModal: React.FC = () => {
             <div className="p-3.5 rounded-[8px] bg-[#F2F5F3] space-y-1">
               <div className="font-semibold text-[#181C18]">{customerUser.name}</div>
               <div className="text-xs text-[#525B54] tabular-nums">+91 {customerUser.phone}</div>
+              {(customerUser.email || firebaseUser?.email) && (
+                <div className="text-xs text-[#1E7E4E] font-medium">
+                  {customerUser.email || firebaseUser?.email}
+                </div>
+              )}
               {customerUser.defaultAddress && (
                 <div className="text-xs text-[#525B54] pt-1">{customerUser.defaultAddress}</div>
               )}
@@ -463,8 +486,19 @@ export const CustomerAuthModal: React.FC = () => {
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3.5 text-sm">
             <p className="text-xs text-[#525B54]">
-              Save your details on this browser for faster checkout and instant order tracking.
+              Save your details for faster checkout, Razorpay prefill, and instant order tracking.
             </p>
+            <button
+              type="button"
+              onClick={handleConnectGoogle}
+              className="w-full py-2 px-3 rounded-[8px] border border-[#E4E8E5] bg-[#FAF9F6] hover:bg-[#F2F5F3] text-xs font-semibold text-[#181C18] flex items-center justify-center gap-2"
+            >
+              <span>
+                {firebaseUser
+                  ? `Connected Google Account (${firebaseUser.email})`
+                  : 'Connect Google Account (Cloud Order Sync)'}
+              </span>
+            </button>
             <div>
               <label className="block text-xs font-semibold text-[#181C18] mb-1">Full Name *</label>
               <input
