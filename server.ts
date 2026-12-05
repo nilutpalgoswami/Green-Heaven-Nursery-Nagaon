@@ -6,7 +6,7 @@ import {
   getRazorpayOrderStatusHandler,
   razorpayWebhookHandler,
   verifyRazorpayPaymentHandler,
-} from './src/server/razorpayCore.ts';
+} from './src/server/razorpayCore.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,7 +32,11 @@ async function startServer() {
         const result = await razorpayWebhookHandler(rawBody, signature, eventId);
         res.status(result.status).json(result.payload);
       } catch (err) {
-        res.status(400).json({
+        console.error(
+          '[Server /api/razorpay/webhook] Error:',
+          err instanceof Error ? err.message : 'Unknown error'
+        );
+        res.status(500).json({
           ok: false,
           error: err instanceof Error ? err.message : 'Webhook processing failed.',
         });
@@ -49,7 +53,11 @@ async function startServer() {
       const result = await createRazorpayOrderHandler(req.body);
       res.status(result.status).json(result.payload);
     } catch (err) {
-      res.status(400).json({
+      console.error(
+        '[Server /api/razorpay/create-order] Error:',
+        err instanceof Error ? err.message : 'Unknown error'
+      );
+      res.status(500).json({
         ok: false,
         error: err instanceof Error ? err.message : 'Failed to create order.',
       });
@@ -62,7 +70,11 @@ async function startServer() {
       const result = await verifyRazorpayPaymentHandler(req.body);
       res.status(result.status).json(result.payload);
     } catch (err) {
-      res.status(400).json({
+      console.error(
+        '[Server /api/razorpay/verify-payment] Error:',
+        err instanceof Error ? err.message : 'Unknown error'
+      );
+      res.status(500).json({
         ok: false,
         verified: false,
         error: err instanceof Error ? err.message : 'Failed to verify payment.',
@@ -72,12 +84,36 @@ async function startServer() {
 
   // 5. Check server-side payment status for an order (including webhook updates)
   app.get('/api/razorpay/order-status/:orderId', (req, res) => {
-    const orderId = (req.params.orderId || '').trim();
-    const result = getRazorpayOrderStatusHandler(orderId);
-    res.status(result.status).json(result.payload);
+    try {
+      const orderId = (req.params.orderId || '').trim();
+      const result = getRazorpayOrderStatusHandler(orderId);
+      res.status(result.status).json(result.payload);
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to fetch order status.',
+      });
+    }
   });
 
-  // 6. Vite middleware in development, static dist in production
+  // 6. Catch-all JSON error handler for any unmatched /api/* route or malformed JSON body
+  app.use(
+    '/api',
+    (
+      err: Error,
+      _req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction
+    ) => {
+      console.error('[Server /api] Middleware error:', err.message);
+      res.status(400).json({
+        ok: false,
+        error: err.message || 'Invalid API request payload.',
+      });
+    }
+  );
+
+  // 7. Vite middleware in development, static dist in production
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

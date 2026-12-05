@@ -96,6 +96,53 @@ export function loadRazorpayCheckoutScript(): Promise<boolean> {
   return scriptLoadingPromise;
 }
 
+/**
+ * Safely inspects HTTP status and Content-Type header before parsing JSON,
+ * preventing cryptic "Unexpected token 'A', 'A server e'... is not valid JSON" errors
+ * if a proxy or serverless platform returns a plain-text or HTML response.
+ */
+async function safeParseJsonResponse<T extends { ok: boolean; error?: string }>(
+  res: Response,
+  endpointPath: string,
+  fallbackObject: T
+): Promise<T> {
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  const rawText = await res.text();
+  const trimmed = rawText.trim();
+
+  if (contentType.includes('application/json') || trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as T;
+      return parsed;
+    } catch {
+      console.error(`[RazorpayClient] Malformed JSON from ${endpointPath} (HTTP ${res.status}):`, trimmed.slice(0, 200));
+    }
+  } else {
+    console.error(
+      `[RazorpayClient] Non-JSON response from ${endpointPath} (HTTP ${res.status}, content-type: ${contentType || 'none'}):`,
+      trimmed.slice(0, 200)
+    );
+  }
+
+  const statusDetail = `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`;
+  const cleanSnippet = trimmed
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
+
+  return {
+    ...fallbackObject,
+    ok: false,
+    error:
+      res.status === 404
+        ? `Payment API endpoint (${endpointPath}) was not found (HTTP 404). Please verify the deployment routes.`
+        : res.status >= 500
+        ? `Payment server error (${statusDetail})${cleanSnippet ? `: ${cleanSnippet}` : ''}. Please verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in your server environment variables.`
+        : `Unexpected response from payment server (${statusDetail}).`,
+  };
+}
+
 export interface CreateServerRazorpayOrderInput {
   orderId: string;
   lines: StoredCartLine[];
@@ -129,18 +176,23 @@ export async function createServerRazorpayOrder(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        Accept: 'application/json',
       },
       body: JSON.stringify(input),
     });
-    const data = (await res.json()) as CreateServerRazorpayOrderResponse;
-    return data;
+
+    return await safeParseJsonResponse<CreateServerRazorpayOrderResponse>(
+      res,
+      '/api/razorpay/create-order',
+      { ok: false }
+    );
   } catch (err) {
     return {
       ok: false,
       error:
         err instanceof Error
-          ? `Network error while creating payment order: ${err.message}`
-          : 'Network error while creating payment order. Please check your connection and try again.',
+          ? `Could not connect to payment server: ${err.message}`
+          : 'Could not connect to payment server. Please check your internet connection and try again.',
     };
   }
 }
@@ -171,19 +223,24 @@ export async function verifyServerRazorpayPayment(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        Accept: 'application/json',
       },
       body: JSON.stringify(input),
     });
-    const data = (await res.json()) as VerifyServerRazorpayPaymentResponse;
-    return data;
+
+    return await safeParseJsonResponse<VerifyServerRazorpayPaymentResponse>(
+      res,
+      '/api/razorpay/verify-payment',
+      { ok: false, verified: false }
+    );
   } catch (err) {
     return {
       ok: false,
       verified: false,
       error:
         err instanceof Error
-          ? `Network error while verifying payment: ${err.message}`
-          : 'Network error while verifying payment. Please do not pay twice; check your order status.',
+          ? `Could not connect to payment verification server: ${err.message}`
+          : 'Could not connect to payment verification server. Please do not pay twice; check your order status.',
     };
   }
 }

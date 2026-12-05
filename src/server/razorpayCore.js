@@ -1,92 +1,94 @@
 import crypto from 'node:crypto';
-import Razorpay from 'razorpay';
-import { INITIAL_PRODUCTS } from '../data/initialCatalog.ts';
-import {
-  COURIER_FEE,
-  FREE_DELIVERY_ABOVE,
-  LOCAL_DELIVERY_FEE,
-  MAX_QTY_PER_ITEM,
-} from '../config/storeConfig.ts';
-import type { DeliveryType } from '../types/nursery.ts';
+import RazorpayPkg from 'razorpay';
+
+// Handle both native ESM import and CommonJS default interop in @vercel/node
+const Razorpay =
+  typeof RazorpayPkg === 'function'
+    ? RazorpayPkg
+    : RazorpayPkg && typeof RazorpayPkg.default === 'function'
+    ? RazorpayPkg.default
+    : RazorpayPkg;
 
 const FIREBASE_PROJECT_ID = 'neural-mix-fsmzh';
 const FIRESTORE_DATABASE_ID = 'ai-studio-9e7552a2-bf73-46bc-91a0-957132ff3cde';
 
-const ALLOWED_DELIVERY_TYPES: DeliveryType[] = [
+const FREE_DELIVERY_ABOVE = 600;
+const LOCAL_DELIVERY_FEE = 40;
+const COURIER_FEE = 80;
+const MAX_QTY_PER_ITEM = 10;
+
+const ALLOWED_DELIVERY_TYPES = [
   'Nursery Pickup (Kawaimari)',
   'Local Delivery (Nagaon)',
   'Express Courier (Assam)',
 ];
 
-const BASE_CATALOG_MAP = new Map(INITIAL_PRODUCTS.map((p) => [p.id, p]));
+/**
+ * Trusted baseline server catalog (used as fallback if a baseline product
+ * has not yet been modified/migrated into Firestore `/products/{productId}`).
+ */
+const BASELINE_PRODUCTS = [
+  { id: 'prod-indoor-1', name: 'Monstera Deliciosa (Swiss Cheese)', price: 450, stock: 14 },
+  { id: 'prod-indoor-2', name: 'Sansevieria Trifasciata (Snake Plant)', price: 280, stock: 22 },
+  { id: 'prod-indoor-3', name: 'Exotic Lush Indoor Foliage Pot', price: 380, stock: 9 },
+  { id: 'prod-outdoor-1', name: 'Hibiscus Hybrid (Grafted Crimson Red)', price: 180, stock: 35 },
+  { id: 'prod-outdoor-2', name: 'Vibrant Garden Flower Saplings (Pack of 3)', price: 240, stock: 28 },
+  { id: 'prod-fruit-1', name: 'Kaji Nemu (Assam Lemon - GI Tagged)', price: 220, stock: 40 },
+  { id: 'prod-fruit-2', name: 'Grafted Sweet Fruit Tree Sapling', price: 320, stock: 18 },
+  { id: 'prod-palm-1', name: 'Areca Palm (3.5 ft Lush Fronds)', price: 380, stock: 16 },
+  { id: 'prod-palm-2', name: 'Landscape Fan Palm Tree', price: 520, stock: 7 },
+  { id: 'prod-deco-1', name: 'Ornamental Architectural Croton & Shrub', price: 260, stock: 24 },
+  { id: 'prod-deco-2', name: 'Krishna & Rama Sacred Tulsi Shrub', price: 120, stock: 50 },
+  { id: 'prod-service-1', name: 'Premium Vermicompost (5kg Pack)', price: 199, stock: 60 },
+  { id: 'prod-service-2', name: 'Nagaon Home Garden Setup & Soil Health Visit', price: 799, stock: 12 },
+];
 
-export interface OrderLineInput {
-  productId: string;
-  quantity: number;
-}
-
-export interface CreateOrderRequestBody {
-  orderId: string;
-  lines: OrderLineInput[];
-  deliveryType: DeliveryType;
-  customerName?: string;
-  customerPhone?: string;
-}
-
-export interface VerifiedItemLine {
-  productId: string;
-  name: string;
-  price: number;
-  quantity: number;
-  lineTotal: number;
-}
-
-export interface ServerOrderRecord {
-  orderId: string;
-  razorpayOrderId: string;
-  amountInPaise: number;
-  subtotal: number;
-  deliveryFee: number;
-  total: number;
-  currency: 'INR';
-  paymentStatus: 'PENDING' | 'PAID' | 'FAILED';
-  razorpayPaymentId?: string;
-  razorpaySignature?: string;
-  createdAt: string;
-  updatedAt: string;
-}
+const BASE_CATALOG_MAP = new Map(BASELINE_PRODUCTS.map((p) => [p.id, p]));
 
 // In-memory idempotency and payment status ledger
-const orderLedgerByOrderId = new Map<string, ServerOrderRecord>();
-const orderIdByRazorpayOrderId = new Map<string, string>();
-const processedPaymentIds = new Set<string>();
-const processedWebhookEvents = new Set<string>();
+const orderLedgerByOrderId = new Map();
+const orderIdByRazorpayOrderId = new Map();
+const processedPaymentIds = new Set();
+const processedWebhookEvents = new Set();
 
-function getRazorpayCredentials(): {
-  keyId: string;
-  keySecret: string;
-  webhookSecret: string;
-  mode: 'test' | 'live' | 'unconfigured';
-} {
-  const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
-  const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
-  const webhookSecret = (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
+function cleanEnvValue(val) {
+  if (!val || typeof val !== 'string') return '';
+  return val.trim().replace(/^['"]|['"]$/g, '').trim();
+}
 
-  const mode = !keyId || !keySecret
-    ? 'unconfigured'
-    : keyId.startsWith('rzp_live_')
-    ? 'live'
-    : 'test';
+export function getRazorpayCredentials() {
+  const keyId = cleanEnvValue(
+    process.env.RAZORPAY_KEY_ID ||
+      process.env.VITE_RAZORPAY_KEY_ID ||
+      process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID
+  );
+  const keySecret = cleanEnvValue(
+    process.env.RAZORPAY_KEY_SECRET || process.env.RAZORPAY_SECRET
+  );
+  const webhookSecret = cleanEnvValue(process.env.RAZORPAY_WEBHOOK_SECRET);
+
+  const mode =
+    !keyId || !keySecret
+      ? 'unconfigured'
+      : keyId.startsWith('rzp_live_')
+      ? 'live'
+      : 'test';
 
   return { keyId, keySecret, webhookSecret, mode };
 }
 
-function getRazorpayClient(): { client: Razorpay; keyId: string; keySecret: string; mode: 'test' | 'live' } {
+function getRazorpayClient() {
   const { keyId, keySecret, mode } = getRazorpayCredentials();
   if (!keyId || !keySecret || mode === 'unconfigured') {
+    const missing = [];
+    if (!keyId) missing.push('RAZORPAY_KEY_ID');
+    if (!keySecret) missing.push('RAZORPAY_KEY_SECRET');
     throw new Error(
-      'Razorpay API credentials are not configured on the server. Please set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in your environment variables.'
+      `Razorpay API credentials (${missing.join(', ')}) are not configured on the server. Please add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in your Vercel Project Settings -> Environment Variables and redeploy.`
     );
+  }
+  if (typeof Razorpay !== 'function') {
+    throw new Error('Razorpay SDK constructor failed to initialize on the server.');
   }
   const client = new Razorpay({
     key_id: keyId,
@@ -95,7 +97,7 @@ function getRazorpayClient(): { client: Razorpay; keyId: string; keySecret: stri
   return { client, keyId, keySecret, mode };
 }
 
-function calculateDeliveryFee(type: DeliveryType, subtotal: number): number {
+function calculateDeliveryFee(type, subtotal) {
   if (type === 'Nursery Pickup (Kawaimari)') return 0;
   if (type === 'Local Delivery (Nagaon)') {
     return subtotal >= FREE_DELIVERY_ABOVE ? 0 : LOCAL_DELIVERY_FEE;
@@ -107,14 +109,7 @@ function calculateDeliveryFee(type: DeliveryType, subtotal: number): number {
  * Fetches trusted product price and stock from Firestore REST API (publicly readable for published products),
  * falling back to the baseline server catalog if the product doc has not been migrated to Firestore yet.
  */
-async function getTrustedProductFromServer(productId: string): Promise<{
-  id: string;
-  name: string;
-  price: number;
-  stock: number;
-  isAvailable: boolean;
-  status: 'published' | 'draft';
-} | null> {
+async function getTrustedProductFromServer(productId) {
   if (!productId || !/^[a-zA-Z0-9_-]{1,128}$/.test(productId)) {
     return null;
   }
@@ -123,24 +118,18 @@ async function getTrustedProductFromServer(productId: string): Promise<{
     const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/${FIRESTORE_DATABASE_ID}/documents/products/${encodeURIComponent(
       productId
     )}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4500);
     const res = await fetch(url, {
       method: 'GET',
       headers: { Accept: 'application/json' },
+      signal: controller.signal,
     });
+    clearTimeout(timer);
 
     if (res.ok) {
-      const docJson = (await res.json()) as {
-        fields?: Record<
-          string,
-          {
-            stringValue?: string;
-            integerValue?: string;
-            doubleValue?: number;
-            booleanValue?: boolean;
-          }
-        >;
-      };
-      const f = docJson.fields;
+      const docJson = await res.json();
+      const f = docJson && docJson.fields;
       if (f) {
         const rawPrice =
           f.price?.doubleValue !== undefined
@@ -154,7 +143,10 @@ async function getTrustedProductFromServer(productId: string): Promise<{
             : f.stock?.doubleValue !== undefined
             ? Number(f.stock.doubleValue)
             : 10;
-        const name = f.name?.stringValue || BASE_CATALOG_MAP.get(productId)?.name || 'Nursery Plant';
+        const name =
+          f.name?.stringValue ||
+          BASE_CATALOG_MAP.get(productId)?.name ||
+          'Nursery Plant';
         const status = f.status?.stringValue === 'draft' ? 'draft' : 'published';
         const isAvailable =
           typeof f.isAvailable?.booleanValue === 'boolean'
@@ -173,8 +165,11 @@ async function getTrustedProductFromServer(productId: string): Promise<{
         }
       }
     }
-  } catch {
-    // Fall back to baseline catalog if Firestore REST fetch encounters a transient network error
+  } catch (err) {
+    console.warn(
+      `[RazorpayCore] Firestore REST lookup fallback for product ${productId}:`,
+      err instanceof Error ? err.message : 'fetch error'
+    );
   }
 
   const base = BASE_CATALOG_MAP.get(productId);
@@ -185,23 +180,20 @@ async function getTrustedProductFromServer(productId: string): Promise<{
     name: base.name,
     price: Math.round(base.price),
     stock: base.stock,
-    isAvailable: (base.isAvailable ?? true) && base.stock > 0,
-    status: base.status ?? 'published',
+    isAvailable: base.stock > 0,
+    status: 'published',
   };
 }
 
-function safeCompareHexSignature(expectedHex: string, receivedHex: string): boolean {
+function safeCompareHexSignature(expectedHex, receivedHex) {
   if (!expectedHex || !receivedHex) return false;
-  const expectedBuf = Buffer.from(expectedHex, 'utf8');
-  const receivedBuf = Buffer.from(receivedHex, 'utf8');
+  const expectedBuf = Buffer.from(String(expectedHex), 'utf8');
+  const receivedBuf = Buffer.from(String(receivedHex), 'utf8');
   if (expectedBuf.length !== receivedBuf.length) return false;
   return crypto.timingSafeEqual(expectedBuf, receivedBuf);
 }
 
-export async function createRazorpayOrderHandler(body: unknown): Promise<{
-  status: number;
-  payload: Record<string, unknown>;
-}> {
+export async function createRazorpayOrderHandler(body) {
   if (!body || typeof body !== 'object') {
     return {
       status: 400,
@@ -209,8 +201,7 @@ export async function createRazorpayOrderHandler(body: unknown): Promise<{
     };
   }
 
-  const req = body as Partial<CreateOrderRequestBody>;
-  const orderId = typeof req.orderId === 'string' ? req.orderId.trim() : '';
+  const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
   if (!orderId || !/^[a-zA-Z0-9_-]{3,64}$/.test(orderId)) {
     return {
       status: 400,
@@ -233,7 +224,7 @@ export async function createRazorpayOrderHandler(body: unknown): Promise<{
     };
   }
 
-  const deliveryType = req.deliveryType as DeliveryType;
+  const deliveryType = body.deliveryType;
   if (!ALLOWED_DELIVERY_TYPES.includes(deliveryType)) {
     return {
       status: 400,
@@ -241,7 +232,7 @@ export async function createRazorpayOrderHandler(body: unknown): Promise<{
     };
   }
 
-  if (!Array.isArray(req.lines) || req.lines.length === 0 || req.lines.length > 50) {
+  if (!Array.isArray(body.lines) || body.lines.length === 0 || body.lines.length > 50) {
     return {
       status: 400,
       payload: { ok: false, error: 'Order must contain at least one valid product.' },
@@ -249,8 +240,8 @@ export async function createRazorpayOrderHandler(body: unknown): Promise<{
   }
 
   // Deduplicate lines and validate quantities on the server
-  const mergedQuantities = new Map<string, number>();
-  for (const line of req.lines) {
+  const mergedQuantities = new Map();
+  for (const line of body.lines) {
     if (!line || typeof line.productId !== 'string') {
       return {
         status: 400,
@@ -271,7 +262,7 @@ export async function createRazorpayOrderHandler(body: unknown): Promise<{
   }
 
   // Fetch trusted prices from server catalog / Firestore
-  const verifiedItems: VerifiedItemLine[] = [];
+  const verifiedItems = [];
   for (const [productId, quantity] of mergedQuantities.entries()) {
     const trusted = await getTrustedProductFromServer(productId);
     if (!trusted || trusted.status === 'draft') {
@@ -305,19 +296,24 @@ export async function createRazorpayOrderHandler(body: unknown): Promise<{
   const subtotal = verifiedItems.reduce((sum, item) => sum + item.lineTotal, 0);
   const deliveryFee = calculateDeliveryFee(deliveryType, subtotal);
   const total = subtotal + deliveryFee;
+  // Convert rupees to integer INR paise (multiply by 100)
   const amountInPaise = Math.round(total * 100);
 
-  if (amountInPaise < 100) {
+  if (!Number.isInteger(amountInPaise) || amountInPaise < 100) {
     return {
       status: 400,
-      payload: { ok: false, error: 'Order total must be at least ₹1.00.' },
+      payload: { ok: false, error: 'Order total must be at least ₹1.00 (100 paise).' },
     };
   }
 
-  let razorpayInstance: ReturnType<typeof getRazorpayClient>;
+  let razorpayInstance;
   try {
     razorpayInstance = getRazorpayClient();
   } catch (err) {
+    console.error(
+      '[RazorpayCore] Credentials check failed:',
+      err instanceof Error ? err.message : 'Unknown error'
+    );
     return {
       status: 503,
       payload: {
@@ -360,18 +356,18 @@ export async function createRazorpayOrderHandler(body: unknown): Promise<{
     const rzpOrder = await razorpayInstance.client.orders.create({
       amount: amountInPaise,
       currency: 'INR',
-      receipt: orderId,
+      receipt: orderId.slice(0, 40),
       notes: {
-        nurseryOrderId: orderId,
-        deliveryType,
-        customerName: (req.customerName || '').slice(0, 80),
-        customerPhone: (req.customerPhone || '').slice(0, 20),
+        nurseryOrderId: orderId.slice(0, 40),
+        deliveryType: String(deliveryType).slice(0, 60),
+        customerName: String(body.customerName || '').slice(0, 80),
+        customerPhone: String(body.customerPhone || '').slice(0, 20),
         itemsCount: String(verifiedItems.reduce((s, i) => s + i.quantity, 0)),
       },
     });
 
     const nowIso = new Date().toISOString();
-    const record: ServerOrderRecord = {
+    const record = {
       orderId,
       razorpayOrderId: rzpOrder.id,
       amountInPaise,
@@ -403,29 +399,38 @@ export async function createRazorpayOrderHandler(body: unknown): Promise<{
         verifiedItems,
       },
     };
-  } catch (err: unknown) {
+  } catch (err) {
+    const rzpDesc =
+      err && typeof err === 'object' && 'error' in err && err.error
+        ? err.error.description || err.error.reason || err.error.code
+        : null;
+    const statusCode =
+      err && typeof err === 'object' && 'statusCode' in err
+        ? Number(err.statusCode)
+        : 502;
     const message =
-      err && typeof err === 'object' && 'error' in err
-        ? ((err as { error?: { description?: string } }).error?.description ??
-          'Failed to create Razorpay order.')
-        : err instanceof Error
-        ? err.message
-        : 'Failed to create Razorpay order.';
+      rzpDesc ||
+      (err instanceof Error ? err.message : 'Failed to create Razorpay order.');
+
+    console.error('[RazorpayCore] Razorpay orders.create error:', {
+      orderId,
+      amountInPaise,
+      statusCode,
+      message,
+    });
 
     return {
-      status: 502,
+      status: statusCode >= 400 && statusCode < 600 ? statusCode : 502,
       payload: {
         ok: false,
-        error: message,
+        code: 'RAZORPAY_API_ERROR',
+        error: `Razorpay Order Creation Failed: ${message}`,
       },
     };
   }
 }
 
-export async function verifyRazorpayPaymentHandler(body: unknown): Promise<{
-  status: number;
-  payload: Record<string, unknown>;
-}> {
+export async function verifyRazorpayPaymentHandler(body) {
   if (!body || typeof body !== 'object') {
     return {
       status: 400,
@@ -433,19 +438,13 @@ export async function verifyRazorpayPaymentHandler(body: unknown): Promise<{
     };
   }
 
-  const req = body as {
-    orderId?: string;
-    razorpay_order_id?: string;
-    razorpay_payment_id?: string;
-    razorpay_signature?: string;
-  };
-
-  const orderId = typeof req.orderId === 'string' ? req.orderId.trim() : '';
-  const rzpOrderId = typeof req.razorpay_order_id === 'string' ? req.razorpay_order_id.trim() : '';
+  const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
+  const rzpOrderId =
+    typeof body.razorpay_order_id === 'string' ? body.razorpay_order_id.trim() : '';
   const rzpPaymentId =
-    typeof req.razorpay_payment_id === 'string' ? req.razorpay_payment_id.trim() : '';
+    typeof body.razorpay_payment_id === 'string' ? body.razorpay_payment_id.trim() : '';
   const rzpSignature =
-    typeof req.razorpay_signature === 'string' ? req.razorpay_signature.trim() : '';
+    typeof body.razorpay_signature === 'string' ? body.razorpay_signature.trim() : '';
 
   if (!rzpOrderId || !rzpPaymentId || !rzpSignature) {
     return {
@@ -458,10 +457,14 @@ export async function verifyRazorpayPaymentHandler(body: unknown): Promise<{
     };
   }
 
-  let razorpayInstance: ReturnType<typeof getRazorpayClient>;
+  let razorpayInstance;
   try {
     razorpayInstance = getRazorpayClient();
   } catch (err) {
+    console.error(
+      '[RazorpayCore] Credentials check failed during verify:',
+      err instanceof Error ? err.message : 'Unknown error'
+    );
     return {
       status: 503,
       payload: {
@@ -491,6 +494,11 @@ export async function verifyRazorpayPaymentHandler(body: unknown): Promise<{
         rec.updatedAt = new Date().toISOString();
       }
     }
+    console.error('[RazorpayCore] Signature mismatch for order:', {
+      orderId: resolvedId || orderId,
+      rzpOrderId,
+      rzpPaymentId,
+    });
     return {
       status: 400,
       payload: {
@@ -609,6 +617,11 @@ export async function verifyRazorpayPaymentHandler(body: unknown): Promise<{
       err instanceof Error
         ? err.message
         : 'Unable to confirm payment status with Razorpay servers.';
+    console.error('[RazorpayCore] payments.fetch verification error:', {
+      rzpOrderId,
+      rzpPaymentId,
+      message,
+    });
     return {
       status: 502,
       payload: {
@@ -620,11 +633,7 @@ export async function verifyRazorpayPaymentHandler(body: unknown): Promise<{
   }
 }
 
-export async function razorpayWebhookHandler(
-  rawBody: string,
-  signatureHeader: string | undefined,
-  eventIdHeader?: string | undefined
-): Promise<{ status: number; payload: Record<string, unknown> }> {
+export async function razorpayWebhookHandler(rawBody, signatureHeader, eventIdHeader) {
   const { webhookSecret } = getRazorpayCredentials();
 
   if (!webhookSecret) {
@@ -653,6 +662,7 @@ export async function razorpayWebhookHandler(
     .digest('hex');
 
   if (!safeCompareHexSignature(expectedSignature, signatureHeader.trim())) {
+    console.error('[RazorpayCore] Invalid webhook signature received.');
     return {
       status: 400,
       payload: {
@@ -669,28 +679,7 @@ export async function razorpayWebhookHandler(
     };
   }
 
-  let eventData: {
-    event?: string;
-    payload?: {
-      payment?: {
-        entity?: {
-          id?: string;
-          order_id?: string;
-          status?: string;
-          amount?: number;
-          notes?: Record<string, string>;
-        };
-      };
-      order?: {
-        entity?: {
-          id?: string;
-          receipt?: string;
-          status?: string;
-        };
-      };
-    };
-  };
-
+  let eventData;
   try {
     eventData = JSON.parse(rawBody);
   } catch {
@@ -760,10 +749,7 @@ export async function razorpayWebhookHandler(
   };
 }
 
-export function getRazorpayOrderStatusHandler(orderId: string): {
-  status: number;
-  payload: Record<string, unknown>;
-} {
+export function getRazorpayOrderStatusHandler(orderId) {
   const { mode } = getRazorpayCredentials();
   const record = orderLedgerByOrderId.get(orderId);
   if (!record) {

@@ -1,13 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { razorpayWebhookHandler } from '../../src/server/razorpayCore';
+import { razorpayWebhookHandler } from '../../src/server/razorpayCore.js';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;
 }
 
 interface VercelResponse extends ServerResponse {
-  status: (code: number) => VercelResponse;
-  json: (data: unknown) => void;
+  status?: (code: number) => VercelResponse;
+  json?: (data: unknown) => void;
 }
 
 export const config = {
@@ -15,6 +15,13 @@ export const config = {
     bodyParser: false,
   },
 };
+
+function sendJson(res: VercelResponse, statusCode: number, payload: Record<string, unknown>) {
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(payload));
+}
 
 async function readRawBody(req: VercelRequest): Promise<string> {
   if (typeof req.body === 'string') return req.body;
@@ -34,7 +41,7 @@ async function readRawBody(req: VercelRequest): Promise<string> {
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
-    res.status(405).json({ ok: false, error: 'Method Not Allowed. Use POST.' });
+    sendJson(res, 405, { ok: false, error: 'Method Not Allowed. Use POST.' });
     return;
   }
 
@@ -46,11 +53,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const eventId = Array.isArray(eventIdHeader) ? eventIdHeader[0] : eventIdHeader;
 
     const result = await razorpayWebhookHandler(rawBody, signature, eventId);
-    res.status(result.status).json(result.payload);
+    sendJson(res, result.status, result.payload);
   } catch (err) {
-    res.status(400).json({
+    console.error(
+      '[API /api/razorpay/webhook] Unhandled exception:',
+      err instanceof Error ? err.message : 'Unknown error'
+    );
+    sendJson(res, 500, {
       ok: false,
-      error: err instanceof Error ? err.message : 'Failed to process Razorpay webhook.',
+      error:
+        err instanceof Error
+          ? `Server error while processing Razorpay webhook: ${err.message}`
+          : 'Failed to process Razorpay webhook.',
     });
   }
 }
