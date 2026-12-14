@@ -12,7 +12,8 @@ import {
   Product,
   StoredCartLine,
 } from '../types/nursery';
-import { INITIAL_PRODUCTS, INITIAL_ORDERS } from '../data/initialCatalog';
+import { CORE_NURSERY_PRODUCTS, INITIAL_PRODUCTS, INITIAL_ORDERS } from '../data/initialCatalog';
+import { INDOOR_PLANTS_CATALOG } from '../data/plants';
 import { navigate, useRoute } from '../lib/router';
 import {
   COURIER_FEE,
@@ -199,6 +200,8 @@ function save(key: string, value: unknown, storage: Storage = localStorage) {
   }
 }
 
+const CORE_PRODUCT_IDS = new Set(CORE_NURSERY_PRODUCTS.map((p) => p.id));
+const INDOOR_CATALOG_IDS = new Set(INDOOR_PLANTS_CATALOG.map((p) => p.id));
 const BASE_PRODUCT_MAP = new Map(INITIAL_PRODUCTS.map((p) => [p.id, p]));
 
 function normalizeProductFromDoc(raw: Record<string, unknown>, docId: string): Product {
@@ -216,16 +219,20 @@ function normalizeProductFromDoc(raw: Record<string, unknown>, docId: string): P
       ? raw.updatedAt
       : undefined;
 
-  const imagesArr = Array.isArray(raw.images)
-    ? (raw.images.filter((x) => typeof x === 'string' && x.length > 0) as string[])
-    : typeof raw.image === 'string' && raw.image
+  const rawImages = Array.isArray(raw.images)
+    ? (raw.images.filter(
+        (x) => typeof x === 'string' && x.length > 0 && !x.startsWith('/images/plants/')
+      ) as string[])
+    : typeof raw.image === 'string' && raw.image && !raw.image.startsWith('/images/plants/')
     ? [raw.image]
     : base?.image
     ? [base.image]
     : [];
 
+  const imagesArr = rawImages.length > 0 ? rawImages : base?.image ? [base.image] : [];
+
   const primaryImg =
-    typeof raw.image === 'string' && raw.image
+    typeof raw.image === 'string' && raw.image && !raw.image.startsWith('/images/plants/')
       ? raw.image
       : imagesArr[0] || base?.image || '/images/monstera.jpg';
 
@@ -237,6 +244,7 @@ function normalizeProductFromDoc(raw: Record<string, unknown>, docId: string): P
     id: docId,
     name: typeof raw.name === 'string' ? raw.name : base?.name ?? 'Nursery Plant',
     category: (raw.category as Product['category']) || base?.category || 'Indoor Plants',
+    subCategory: base?.subCategory,
     price: typeof raw.price === 'number' ? raw.price : base?.price ?? 250,
     originalPrice:
       typeof raw.originalPrice === 'number' && raw.originalPrice > ( Number(raw.price) || 0)
@@ -249,10 +257,15 @@ function normalizeProductFromDoc(raw: Record<string, unknown>, docId: string): P
       typeof raw.description === 'string' ? raw.description : base?.description ?? '',
     careLevel: (raw.careLevel as Product['careLevel']) || base?.careLevel || 'Easy',
     sunlight: typeof raw.sunlight === 'string' ? raw.sunlight : base?.sunlight ?? 'Bright Indirect Light',
+    watering: base?.watering,
     wateringGuide:
       typeof raw.wateringGuide === 'string' ? raw.wateringGuide : base?.wateringGuide,
+    packSize: base?.packSize,
     potSize: typeof raw.potSize === 'string' ? raw.potSize : base?.potSize,
-    badge: typeof raw.badge === 'string' ? raw.badge : undefined,
+    careTip: base?.careTip,
+    petFriendly: base?.petFriendly,
+    whatsappOrderText: base?.whatsappOrderText,
+    badge: typeof raw.badge === 'string' ? raw.badge : base?.badge,
     rating: typeof raw.rating === 'number' ? raw.rating : base?.rating ?? 0,
     reviewsCount: typeof raw.reviewsCount === 'number' ? raw.reviewsCount : base?.reviewsCount ?? 0,
     isSeasonal: typeof raw.isSeasonal === 'boolean' ? raw.isSeasonal : base?.isSeasonal,
@@ -693,14 +706,24 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (cloudAllSellerProducts.length === 0) {
         return NormalizedInitialProducts;
       }
-      return cloudAllSellerProducts.filter((p) => p.status !== 'draft');
+      const cloudIds = new Set(cloudAllSellerProducts.map((p) => p.id));
+      const publishedCloud = cloudAllSellerProducts.filter((p) => p.status !== 'draft');
+      const unmigratedIndoor = NormalizedInitialProducts.filter(
+        (p) => INDOOR_CATALOG_IDS.has(p.id) && !cloudIds.has(p.id)
+      );
+      return [...publishedCloud, ...unmigratedIndoor];
     }
     if (cloudPublishedProducts !== null && cloudPublishedProducts.length > 0) {
-      const hasSeededBaseline = cloudPublishedProducts.some((p) => BASE_PRODUCT_MAP.has(p.id));
-      if (hasSeededBaseline) {
-        return cloudPublishedProducts;
-      }
       const cloudIds = new Set(cloudPublishedProducts.map((p) => p.id));
+      const hasSeededCore = cloudPublishedProducts.some((p) => CORE_PRODUCT_IDS.has(p.id));
+      if (hasSeededCore) {
+        return [
+          ...cloudPublishedProducts,
+          ...NormalizedInitialProducts.filter(
+            (p) => INDOOR_CATALOG_IDS.has(p.id) && !cloudIds.has(p.id)
+          ),
+        ];
+      }
       return [
         ...cloudPublishedProducts,
         ...NormalizedInitialProducts.filter((p) => !cloudIds.has(p.id)),
@@ -714,7 +737,13 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
    */
   const allSellerProducts: Product[] = useMemo(() => {
     if (cloudAllSellerProducts !== null && cloudAllSellerProducts.length > 0) {
-      return cloudAllSellerProducts;
+      const cloudIds = new Set(cloudAllSellerProducts.map((p) => p.id));
+      return [
+        ...cloudAllSellerProducts,
+        ...NormalizedInitialProducts.filter(
+          (p) => INDOOR_CATALOG_IDS.has(p.id) && !cloudIds.has(p.id)
+        ),
+      ];
     }
     return products;
   }, [cloudAllSellerProducts, products]);
@@ -783,12 +812,13 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [dismissToast]
   );
 
-  // ---- Seed initial 13 nursery products into Firestore `/products`
+  // ---- Seed initial core 13 nursery products into Firestore `/products` (100 indoor plants sync on-demand when edited)
   const seedProductsForAdmin = useCallback(async (uid: string) => {
     try {
       const existingSnap = await getDocs(collection(db, 'products'));
       if (existingSnap.empty) {
-        for (const item of NormalizedInitialProducts) {
+        const coreSeedItems = NormalizedInitialProducts.filter((p) => CORE_PRODUCT_IDS.has(p.id));
+        for (const item of coreSeedItems) {
           const docPayload = buildFirestoreProductDoc(
             {
               ...item,
@@ -812,7 +842,8 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       return;
     }
     try {
-      for (const item of NormalizedInitialProducts) {
+      const coreSeedItems = NormalizedInitialProducts.filter((p) => CORE_PRODUCT_IDS.has(p.id));
+      for (const item of coreSeedItems) {
         const meta = rawProductDocMeta.get(item.id);
         const docPayload = buildFirestoreProductDoc(
           {
@@ -826,7 +857,7 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         );
         await setDoc(doc(db, 'products', item.id), docPayload);
       }
-      pushToast({ message: 'Synced all 13 default nursery products to cloud database!' });
+      pushToast({ message: 'Synced core nursery catalog to cloud database!' });
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'products');
       pushToast({ message: 'Could not sync default catalog to cloud database.' });

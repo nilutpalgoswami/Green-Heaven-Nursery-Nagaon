@@ -23,8 +23,10 @@ import {
 import { useNursery } from '../context/NurseryContext';
 import { Link } from '../lib/router';
 import { BotanicalImage, ProductCard } from '../components/shop/Bits';
-import { ALL_CATEGORIES } from '../types/nursery';
+import { ALL_CATEGORIES, INDOOR_SUB_CATEGORIES, IndoorSubCategory } from '../types/nursery';
 import { STORE_CONFIG } from '../config/storeConfig';
+
+const PAGE_SIZE = 20;
 
 const HERO_SLIDES = [
   {
@@ -199,7 +201,10 @@ const NURSERY_SHOWCASE = [
 export const Home: React.FC = () => {
   const { products, pushToast } = useNursery();
   const [slideIdx, setSlideIdx] = useState(0);
-  const [selectedCat, setSelectedCat] = useState<string>('All');
+  const [selectedCat, setSelectedCat] = useState<string>('Indoor Plants');
+  const [selectedSubCat, setSelectedSubCat] = useState<'All' | IndoorSubCategory>('All');
+  const [quickMaxPrice, setQuickMaxPrice] = useState<number | null>(null);
+  const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
   const [catalogSearch, setCatalogSearch] = useState('');
   const [projectFilter, setProjectFilter] = useState<'all' | 'complete' | 'ongoing'>('all');
   const [lightboxImg, setLightboxImg] = useState<{ title: string; image: string } | null>(null);
@@ -219,19 +224,49 @@ export const Home: React.FC = () => {
     return (feat.length > 0 ? feat : products).slice(0, 4);
   }, [products]);
 
+  const handleSelectCat = (cat: string) => {
+    setSelectedCat(cat);
+    if (cat !== 'Indoor Plants') {
+      setSelectedSubCat('All');
+    }
+    setVisibleCount(PAGE_SIZE);
+  };
+
+  const handleSelectSubCat = (sub: 'All' | IndoorSubCategory) => {
+    setSelectedCat('Indoor Plants');
+    setSelectedSubCat(sub);
+    setVisibleCount(PAGE_SIZE);
+  };
+
+  const handleToggleQuickPrice = (maxPrice: number) => {
+    setQuickMaxPrice((prev) => (prev === maxPrice ? null : maxPrice));
+    setVisibleCount(PAGE_SIZE);
+  };
+
   // Searchable & filterable live product catalogue
   const filteredProducts = useMemo(() => {
     const q = catalogSearch.trim().toLowerCase();
     return products.filter((p) => {
       const catMatch = selectedCat === 'All' || p.category === selectedCat;
+      const subMatch =
+        selectedCat !== 'Indoor Plants' ||
+        selectedSubCat === 'All' ||
+        p.subCategory === selectedSubCat;
+      const priceMatch = quickMaxPrice === null || p.price <= quickMaxPrice;
       const searchMatch =
         !q ||
-        p.name.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q);
-      return catMatch && searchMatch;
+        `${p.name} ${p.category} ${p.subCategory ?? ''} ${p.badge ?? ''} ${p.sunlight} ${p.description}`
+          .toLowerCase()
+          .includes(q);
+      return catMatch && subMatch && priceMatch && searchMatch;
     });
-  }, [products, selectedCat, catalogSearch]);
+  }, [products, selectedCat, selectedSubCat, quickMaxPrice, catalogSearch]);
+
+  const visibleProducts = useMemo(
+    () => filteredProducts.slice(0, visibleCount),
+    [filteredProducts, visibleCount]
+  );
+  const remainingCount = Math.max(0, filteredProducts.length - visibleProducts.length);
 
   const filteredProjects =
     projectFilter === 'all'
@@ -456,7 +491,7 @@ export const Home: React.FC = () => {
         </div>
 
         {/* Search + Category Filter Bar */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-6">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 md:pb-0">
             {['All', ...ALL_CATEGORIES].map((cat) => {
               const active = selectedCat === cat;
@@ -464,7 +499,7 @@ export const Home: React.FC = () => {
                 <button
                   key={cat}
                   type="button"
-                  onClick={() => setSelectedCat(cat)}
+                  onClick={() => handleSelectCat(cat)}
                   className={`px-3.5 py-2 rounded-[6px] text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors shrink-0 ${
                     active
                       ? 'bg-[#348E38] text-white shadow-xs'
@@ -482,11 +517,83 @@ export const Home: React.FC = () => {
             <input
               type="search"
               value={catalogSearch}
-              onChange={(e) => setCatalogSearch(e.target.value)}
-              placeholder="Search plant name or category..."
+              onChange={(e) => {
+                setCatalogSearch(e.target.value);
+                setVisibleCount(PAGE_SIZE);
+              }}
+              placeholder="Search plant name, light, or type..."
               className="w-full pl-9 pr-4 py-2 rounded-[6px] border border-[#E4E8E5] bg-[#F8FBF8] focus:bg-white focus:border-[#348E38] text-xs sm:text-sm text-[#0F4229] focus:outline-none"
             />
           </div>
+        </div>
+
+        {/* Budget Quick Price Filters + Indoor Sub-Category Pills */}
+        <div className="space-y-3 mb-6">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[#F8FBF8] border border-[#E4E8E5] rounded-[10px] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-[#525368] mr-1">Budget Filters:</span>
+              <button
+                type="button"
+                onClick={() => handleToggleQuickPrice(99)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                  quickMaxPrice === 99
+                    ? 'bg-[#1B4332] text-white border-[#1B4332]'
+                    : 'bg-white text-[#0F4229] border-[#CFE0D5] hover:border-[#348E38]'
+                }`}
+              >
+                Under ₹99
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleQuickPrice(149)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                  quickMaxPrice === 149
+                    ? 'bg-[#1B4332] text-white border-[#1B4332]'
+                    : 'bg-white text-[#0F4229] border-[#CFE0D5] hover:border-[#348E38]'
+                }`}
+              >
+                Under ₹149
+              </button>
+              {quickMaxPrice !== null && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickMaxPrice(null);
+                    setVisibleCount(PAGE_SIZE);
+                  }}
+                  className="text-xs font-semibold text-[#348E38] hover:underline px-1.5"
+                >
+                  Clear price filter
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-[#525368] tabular-nums">
+              Showing <strong className="text-[#0F4229]">{visibleProducts.length}</strong> of{' '}
+              <strong className="text-[#0F4229]">{filteredProducts.length}</strong> plants
+            </p>
+          </div>
+
+          {selectedCat === 'Indoor Plants' && (
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              {INDOOR_SUB_CATEGORIES.map((sub) => {
+                const active = selectedSubCat === sub;
+                return (
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() => handleSelectSubCat(sub)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors shrink-0 ${
+                      active
+                        ? 'bg-[#0F4229] text-white border-[#0F4229]'
+                        : 'bg-white text-[#0F4229] border-[#D8E5DC] hover:border-[#348E38] hover:bg-[#E8F5E9]/60'
+                    }`}
+                  >
+                    {sub}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* 2-Col Mobile / 4-Col Desktop Product Grid */}
@@ -495,13 +602,16 @@ export const Home: React.FC = () => {
             <Sprout className="w-10 h-10 text-[#348E38] mx-auto opacity-60" />
             <h3 className="text-base font-bold text-[#0F4229]">No matching plants found</h3>
             <p className="text-xs sm:text-sm text-[#525368]">
-              Try clearing your search or switching back to All categories.
+              Try clearing your search, price limit, or switching back to All categories.
             </p>
             <button
               type="button"
               onClick={() => {
                 setSelectedCat('All');
+                setSelectedSubCat('All');
+                setQuickMaxPrice(null);
                 setCatalogSearch('');
+                setVisibleCount(PAGE_SIZE);
               }}
               className="px-5 py-2.5 rounded-[6px] bg-[#348E38] text-white text-xs font-semibold"
             >
@@ -509,11 +619,27 @@ export const Home: React.FC = () => {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
-            {filteredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6">
+              {visibleProducts.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+
+            {remainingCount > 0 && (
+              <div className="text-center mt-7">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                  className="inline-flex items-center gap-2 px-7 py-3 rounded-[8px] bg-[#E8F5E9] hover:bg-[#348E38] text-[#0F4229] hover:text-white border border-[#CFE0D5] font-semibold text-sm transition-colors tabular-nums"
+                >
+                  <span>
+                    Load More ({Math.min(PAGE_SIZE, remainingCount)} of {remainingCount} remaining)
+                  </span>
+                </button>
+              </div>
+            )}
+          </>
         )}
 
         <div className="text-center mt-8">

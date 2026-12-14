@@ -1,18 +1,27 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { SlidersHorizontal, Sprout, X } from 'lucide-react';
 import { useNursery } from '../context/NurseryContext';
 import { navigate, Route } from '../lib/router';
 import { Breadcrumbs, ProductCard } from '../components/shop/Bits';
-import { ALL_CATEGORIES, CareLevel, SpaceTag } from '../types/nursery';
+import {
+  ALL_CATEGORIES,
+  CareLevel,
+  INDOOR_SUB_CATEGORIES,
+  IndoorSubCategory,
+  SpaceTag,
+} from '../types/nursery';
 import { discountPct } from '../lib/format';
 
 type Sort = 'relevance' | 'price-asc' | 'price-desc' | 'popular' | 'discount' | 'rating';
 
+const PAGE_SIZE = 20;
+
 const PRICE_BANDS = [
-  { label: 'Under ₹200', min: 0, max: 200 },
-  { label: '₹200 – ₹400', min: 200, max: 400 },
-  { label: '₹400 – ₹600', min: 400, max: 600 },
-  { label: 'Over ₹600', min: 600, max: Infinity },
+  { label: 'Under ₹99', min: 0, max: 100 },
+  { label: 'Under ₹149', min: 0, max: 150 },
+  { label: '₹150 – ₹250', min: 150, max: 251 },
+  { label: '₹250 – ₹500', min: 250, max: 501 },
+  { label: 'Over ₹500', min: 500, max: Infinity },
 ];
 
 const CARE: CareLevel[] = ['Easy', 'Moderate', 'Low Maintenance'];
@@ -29,6 +38,7 @@ export const Listing: React.FC<{ route: Route }> = ({ route }) => {
   const { products } = useNursery();
   const q = route.query.get('q') ?? '';
   const cat = route.query.get('cat') ?? '';
+  const subParam = (route.query.get('sub') as IndoorSubCategory | null) ?? '';
   const tagParam = (route.query.get('tag') as SpaceTag | null) ?? '';
   const sort = (route.query.get('sort') as Sort) || 'relevance';
   const maxParam = Number(route.query.get('max')) || undefined;
@@ -38,10 +48,28 @@ export const Listing: React.FC<{ route: Route }> = ({ route }) => {
   const [minRating, setMinRating] = useState(0);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [q, cat, subParam, tagParam, sort, maxParam, bands, care, minRating, inStockOnly]);
 
   const setParam = (k: string, v: string) => {
     const p = new URLSearchParams(route.query);
     v ? p.set(k, v) : p.delete(k);
+    if (k === 'cat' && v !== 'Indoor Plants') {
+      p.delete('sub');
+    }
+    navigate(`/search?${p.toString()}`);
+  };
+
+  const toggleQuickMaxPrice = (limit: number) => {
+    const p = new URLSearchParams(route.query);
+    if (maxParam === limit) {
+      p.delete('max');
+    } else {
+      p.set('max', String(limit));
+    }
     navigate(`/search?${p.toString()}`);
   };
 
@@ -52,8 +80,15 @@ export const Listing: React.FC<{ route: Route }> = ({ route }) => {
     const s = q.trim().toLowerCase();
     const list = products.filter((p) => {
       if (cat && p.category !== cat) return false;
+      if (subParam && p.subCategory !== subParam) return false;
       if (tagParam && !(p.spaceTags ?? []).includes(tagParam as SpaceTag)) return false;
-      if (s && !`${p.name} ${p.category} ${p.description}`.toLowerCase().includes(s)) return false;
+      if (
+        s &&
+        !`${p.name} ${p.category} ${p.subCategory ?? ''} ${p.badge ?? ''} ${p.sunlight} ${p.description}`
+          .toLowerCase()
+          .includes(s)
+      )
+        return false;
       if (maxParam && p.price > maxParam) return false;
       if (
         bands.length &&
@@ -83,20 +118,37 @@ export const Listing: React.FC<{ route: Route }> = ({ route }) => {
           return (b.isSeasonal ? 1 : 0) - (a.isSeasonal ? 1 : 0);
       }
     });
-  }, [products, q, cat, tagParam, sort, maxParam, bands, care, minRating, inStockOnly]);
+  }, [products, q, cat, subParam, tagParam, sort, maxParam, bands, care, minRating, inStockOnly]);
+
+  const visibleResults = useMemo(
+    () => results.slice(0, visibleCount),
+    [results, visibleCount]
+  );
+  const remainingCount = Math.max(0, results.length - visibleResults.length);
 
   const activeCount =
-    bands.length + care.length + (minRating ? 1 : 0) + (inStockOnly ? 1 : 0) + (tagParam ? 1 : 0);
+    bands.length +
+    care.length +
+    (minRating ? 1 : 0) +
+    (inStockOnly ? 1 : 0) +
+    (tagParam ? 1 : 0) +
+    (subParam ? 1 : 0) +
+    (maxParam ? 1 : 0);
 
   const clearAll = () => {
     setBands([]);
     setCare([]);
     setMinRating(0);
     setInStockOnly(false);
-    if (tagParam) setParam('tag', '');
+    const p = new URLSearchParams(route.query);
+    p.delete('tag');
+    p.delete('sub');
+    p.delete('max');
+    navigate(`/search${p.toString() ? `?${p.toString()}` : ''}`);
   };
 
   const pageHeading =
+    (subParam ? `${subParam} — Indoor Plants` : '') ||
     cat ||
     (tagParam && SPACE_LABELS[tagParam as SpaceTag]) ||
     (q ? `Search results for “${q}”` : 'All Plants & Nursery Offerings');
@@ -258,42 +310,118 @@ export const Listing: React.FC<{ route: Route }> = ({ route }) => {
         </aside>
 
         <section className="flex-1 min-w-0">
-          <div className="bg-white rounded-[12px] border border-[#E4E8E5] p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h1 className="text-xl sm:text-2xl font-bold text-[#181C18]">{pageHeading}</h1>
-              <p className="text-xs text-[#525B54] tabular-nums mt-0.5">
-                Showing {results.length} {results.length === 1 ? 'plant / item' : 'plants & items'}
-              </p>
+          <div className="bg-white rounded-[12px] border border-[#E4E8E5] p-4 mb-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="text-xl sm:text-2xl font-bold text-[#181C18]">{pageHeading}</h1>
+                <p className="text-xs text-[#525B54] tabular-nums mt-0.5">
+                  Showing {visibleResults.length} of {results.length}{' '}
+                  {results.length === 1 ? 'plant / item' : 'plants & items'}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setDrawer(true)}
+                  className="lg:hidden flex items-center gap-1.5 text-xs font-semibold border border-[#E4E8E5] rounded-[8px] px-3 py-2 bg-[#FAF9F6]"
+                >
+                  <SlidersHorizontal className="w-4 h-4" />
+                  <span>Filters{activeCount > 0 && ` (${activeCount})`}</span>
+                </button>
+
+                <label className="text-xs flex items-center gap-2">
+                  <span className="text-[#525B54] hidden sm:inline">Sort by</span>
+                  <select
+                    value={sort}
+                    onChange={(e) =>
+                      setParam('sort', e.target.value === 'relevance' ? '' : e.target.value)
+                    }
+                    className="border border-[#E4E8E5] rounded-[8px] px-3 py-2 text-xs font-medium bg-white text-[#181C18]"
+                  >
+                    <option value="relevance">Featured</option>
+                    <option value="popular">Bestselling</option>
+                    <option value="price-asc">Price: Low to High</option>
+                    <option value="price-desc">Price: High to Low</option>
+                    <option value="discount">Savings %</option>
+                    <option value="rating">Customer Rating</option>
+                  </select>
+                </label>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            {/* Quick Budget Price Buttons */}
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E4E8E5]">
+              <span className="text-xs font-semibold text-[#525B54]">Quick Price:</span>
               <button
                 type="button"
-                onClick={() => setDrawer(true)}
-                className="lg:hidden flex items-center gap-1.5 text-xs font-semibold border border-[#E4E8E5] rounded-[8px] px-3 py-2 bg-[#FAF9F6]"
+                onClick={() => toggleQuickMaxPrice(99)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                  maxParam === 99
+                    ? 'bg-[#1B4332] text-white border-[#1B4332]'
+                    : 'bg-[#FAF9F6] text-[#181C18] border-[#E4E8E5] hover:border-[#1B4332]'
+                }`}
               >
-                <SlidersHorizontal className="w-4 h-4" />
-                <span>Filters{activeCount > 0 && ` (${activeCount})`}</span>
+                Under ₹99
               </button>
-
-              <label className="text-xs flex items-center gap-2">
-                <span className="text-[#525B54] hidden sm:inline">Sort by</span>
-                <select
-                  value={sort}
-                  onChange={(e) =>
-                    setParam('sort', e.target.value === 'relevance' ? '' : e.target.value)
-                  }
-                  className="border border-[#E4E8E5] rounded-[8px] px-3 py-2 text-xs font-medium bg-white text-[#181C18]"
+              <button
+                type="button"
+                onClick={() => toggleQuickMaxPrice(149)}
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                  maxParam === 149
+                    ? 'bg-[#1B4332] text-white border-[#1B4332]'
+                    : 'bg-[#FAF9F6] text-[#181C18] border-[#E4E8E5] hover:border-[#1B4332]'
+                }`}
+              >
+                Under ₹149
+              </button>
+              {maxParam && (
+                <button
+                  type="button"
+                  onClick={() => setParam('max', '')}
+                  className="text-xs font-semibold text-[#1B4332] hover:underline px-1.5"
                 >
-                  <option value="relevance">Featured</option>
-                  <option value="popular">Bestselling</option>
-                  <option value="price-asc">Price: Low to High</option>
-                  <option value="price-desc">Price: High to Low</option>
-                  <option value="discount">Savings %</option>
-                  <option value="rating">Customer Rating</option>
-                </select>
-              </label>
+                  Clear (≤ ₹{maxParam})
+                </button>
+              )}
             </div>
+
+            {/* Indoor Plants Sub-Category Filter Pills */}
+            {(cat === 'Indoor Plants' || !cat || Boolean(subParam)) && (
+              <div className="pt-2 border-t border-[#E4E8E5]">
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                  {INDOOR_SUB_CATEGORIES.map((sub) => {
+                    const active =
+                      sub === 'All'
+                        ? !subParam && (cat === 'Indoor Plants' || !cat)
+                        : subParam === sub;
+                    return (
+                      <button
+                        key={sub}
+                        type="button"
+                        onClick={() => {
+                          const p = new URLSearchParams(route.query);
+                          if (sub === 'All') {
+                            p.delete('sub');
+                          } else {
+                            p.set('cat', 'Indoor Plants');
+                            p.set('sub', sub);
+                          }
+                          navigate(`/search?${p.toString()}`);
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors shrink-0 ${
+                          active
+                            ? 'bg-[#1B4332] text-white border-[#1B4332]'
+                            : 'bg-white text-[#181C18] border-[#E4E8E5] hover:border-[#1B4332] hover:bg-[#E8F1EC]/50'
+                        }`}
+                      >
+                        {sub}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
 
           {results.length === 0 ? (
@@ -315,11 +443,27 @@ export const Listing: React.FC<{ route: Route }> = ({ route }) => {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6">
-              {results.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-4 sm:gap-6">
+                {visibleResults.map((p) => (
+                  <ProductCard key={p.id} product={p} />
+                ))}
+              </div>
+
+              {remainingCount > 0 && (
+                <div className="text-center mt-8">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                    className="inline-flex items-center gap-2 px-7 py-3 rounded-[8px] bg-[#E8F1EC] hover:bg-[#1B4332] text-[#1B4332] hover:text-white border border-[#CFE0D5] font-semibold text-sm transition-colors tabular-nums"
+                  >
+                    <span>
+                      Load More ({Math.min(PAGE_SIZE, remainingCount)} of {remainingCount} remaining)
+                    </span>
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </section>
       </div>

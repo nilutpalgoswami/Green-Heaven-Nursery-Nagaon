@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Heart, Leaf, Minus, Plus, ShoppingBag, Star, Trash2, X, User } from 'lucide-react';
 import { useNursery } from '../../context/NurseryContext';
 import { Link, navigate } from '../../lib/router';
@@ -12,6 +12,10 @@ export const BotanicalImage: React.FC<{
   className?: string;
 }> = ({ src, alt, className = '' }) => {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (failed || !src) {
     return (
@@ -123,9 +127,9 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product: p }) => {
 
       <div className="p-3 sm:p-4 flex flex-col gap-1.5 flex-1">
         <div className="flex items-center gap-1 text-[11px] sm:text-xs text-[#525B54]">
-          <span className="truncate">{p.category}</span>
+          <span className="truncate">{p.subCategory || p.category}</span>
           <span aria-hidden="true" className="hidden sm:inline">·</span>
-          <span className="hidden sm:inline whitespace-nowrap">{p.careLevel}</span>
+          <span className="hidden sm:inline whitespace-nowrap truncate">{p.sunlight || p.careLevel}</span>
         </div>
 
         <Link
@@ -135,7 +139,14 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product: p }) => {
           {p.name}
         </Link>
 
-        <RatingChip rating={p.rating} count={p.reviewsCount} />
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <RatingChip rating={p.rating} count={p.reviewsCount} />
+          {p.petFriendly && (
+            <span className="text-[10px] font-semibold text-[#1E7E4E] bg-[#E8F1EC] px-2 py-0.5 rounded-full">
+              Pet Safe
+            </span>
+          )}
+        </div>
 
         <div className="mt-auto pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-[#E4E8E5]">
           <Price product={p} />

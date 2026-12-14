@@ -17,6 +17,39 @@ export const ALL_CATEGORIES: ProductCategory[] = [
   'Gardening Services',
 ];
 
+export type IndoorSubCategory =
+  | 'Air Purifying'
+  | 'Pothos & Vines'
+  | 'Syngonium'
+  | 'Aglaonema'
+  | 'Exotic & Monstera'
+  | 'Succulents'
+  | 'Lucky & Desk'
+  | 'Palms & Dracaena'
+  | 'Calathea & Ficus'
+  | 'Ferns & Hanging';
+
+export const INDOOR_SUB_CATEGORIES: readonly ('All' | IndoorSubCategory)[] = [
+  'All',
+  'Air Purifying',
+  'Pothos & Vines',
+  'Syngonium',
+  'Aglaonema',
+  'Exotic & Monstera',
+  'Succulents',
+  'Lucky & Desk',
+  'Palms & Dracaena',
+  'Calathea & Ficus',
+  'Ferns & Hanging',
+];
+
+export type SunlightRequirement =
+  | 'Low Light'
+  | 'Bright Indirect Light'
+  | 'Filtered Morning Sun';
+
+export type WateringLevel = 'Low' | 'Moderate' | 'Keep Lightly Moist';
+
 export type CareLevel = 'Easy' | 'Moderate' | 'Low Maintenance';
 
 export type SpaceTag =
@@ -30,6 +63,7 @@ export interface Product {
   id: string;
   name: string;
   category: ProductCategory;
+  subCategory?: IndoorSubCategory;
   price: number;
   originalPrice?: number;
   stock: number;
@@ -39,8 +73,13 @@ export interface Product {
   description: string;
   careLevel: CareLevel;
   sunlight: string;
+  watering?: WateringLevel;
   wateringGuide?: string;
+  packSize?: string;
   potSize?: string;
+  careTip?: string;
+  petFriendly?: boolean;
+  whatsappOrderText?: string;
   badge?: string;
   /** 0 when there are no real reviews yet. */
   rating: number;

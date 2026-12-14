@@ -1,11 +1,13 @@
 import type { Product, Order } from '../types/nursery.ts';
+import { INDOOR_PLANTS_CATALOG } from './plants';
 
-export const INITIAL_PRODUCTS: Product[] = [
+export const CORE_NURSERY_PRODUCTS: Product[] = [
   // 1. Indoor Plants
   {
     id: 'prod-indoor-1',
     name: 'Monstera Deliciosa (Swiss Cheese)',
     category: 'Indoor Plants',
+    subCategory: 'Exotic & Monstera',
     price: 450,
     originalPrice: 550,
     stock: 14,
@@ -14,8 +16,13 @@ export const INITIAL_PRODUCTS: Product[] = [
       'Iconic split-leaf tropical beauty that purifies air and creates a luxury botanical statement for living spaces.',
     careLevel: 'Easy',
     sunlight: 'Bright Indirect Light',
+    watering: 'Moderate',
     wateringGuide: 'Water every 5–7 days when top 2 inches of soil feel dry',
+    packSize: 'Pack of 1 (6-inch Nursery Grower Pot)',
     potSize: '6-inch nursery grower pot',
+    careTip: 'Place near a bright curtained window and wipe broad split leaves monthly to keep them glossy.',
+    petFriendly: false,
+    whatsappOrderText: 'Hello Green Heaven Nursery, I want to order "Monstera Deliciosa (Swiss Cheese)" at ₹450.',
     badge: 'Bestseller',
     rating: 4.9,
     reviewsCount: 38,
@@ -28,6 +35,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     id: 'prod-indoor-2',
     name: 'Sansevieria Trifasciata (Snake Plant)',
     category: 'Indoor Plants',
+    subCategory: 'Air Purifying',
     price: 280,
     originalPrice: 350,
     stock: 22,
@@ -35,9 +43,14 @@ export const INITIAL_PRODUCTS: Product[] = [
     description:
       'Ultra-resilient architectural foliage known as an oxygen purifier for bedrooms and work desks.',
     careLevel: 'Low Maintenance',
-    sunlight: 'Low to Bright Light',
+    sunlight: 'Low Light',
+    watering: 'Low',
     wateringGuide: 'Water once every 10–14 days; allow soil to dry completely',
+    packSize: 'Pack of 1 (5-inch Nursery Pot)',
     potSize: '5-inch nursery pot',
+    careTip: 'Water sparingly every 10–14 days; thrives effortlessly in Indian bedrooms and AC offices.',
+    petFriendly: false,
+    whatsappOrderText: 'Hello Green Heaven Nursery, I want to order "Sansevieria Trifasciata (Snake Plant)" at ₹280.',
     badge: 'Low Light',
     rating: 4.8,
     reviewsCount: 45,
@@ -48,6 +61,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     id: 'prod-indoor-3',
     name: 'Exotic Lush Indoor Foliage Pot',
     category: 'Indoor Plants',
+    subCategory: 'Calathea & Ficus',
     price: 380,
     originalPrice: 480,
     stock: 9,
@@ -55,9 +69,14 @@ export const INITIAL_PRODUCTS: Product[] = [
     description:
       'Selected shade-loving tropical broadleaf potted in organic nursery compost blend.',
     careLevel: 'Easy',
-    sunlight: 'Filtered Sunlight',
+    sunlight: 'Filtered Morning Sun',
+    watering: 'Keep Lightly Moist',
     wateringGuide: 'Keep soil lightly moist; mist foliage twice a week',
+    packSize: 'Pack of 1 (6-inch Nursery Pot)',
     potSize: '6-inch nursery pot',
+    careTip: 'Keep in bright filtered indoor light and mist gently during dry afternoons.',
+    petFriendly: true,
+    whatsappOrderText: 'Hello Green Heaven Nursery, I want to order "Exotic Lush Indoor Foliage Pot" at ₹380.',
     badge: 'Trending',
     rating: 4.7,
     reviewsCount: 19,
@@ -281,6 +300,11 @@ export const INITIAL_PRODUCTS: Product[] = [
     isNewArrival: true,
     spaceTags: ['beginner-friendly'],
   },
+];
+
+export const INITIAL_PRODUCTS: Product[] = [
+  ...CORE_NURSERY_PRODUCTS,
+  ...INDOOR_PLANTS_CATALOG,
 ];
 
 export const INITIAL_ORDERS: Order[] = [

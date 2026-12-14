@@ -28,6 +28,7 @@ const ALLOWED_DELIVERY_TYPES = [
  * has not yet been modified/migrated into Firestore `/products/{productId}`).
  */
 const BASELINE_PRODUCTS = [
+  // Core 13 Nursery Products
   { id: 'prod-indoor-1', name: 'Monstera Deliciosa (Swiss Cheese)', price: 450, stock: 14 },
   { id: 'prod-indoor-2', name: 'Sansevieria Trifasciata (Snake Plant)', price: 280, stock: 22 },
   { id: 'prod-indoor-3', name: 'Exotic Lush Indoor Foliage Pot', price: 380, stock: 9 },
@@ -41,6 +42,126 @@ const BASELINE_PRODUCTS = [
   { id: 'prod-deco-2', name: 'Krishna & Rama Sacred Tulsi Shrub', price: 120, stock: 50 },
   { id: 'prod-service-1', name: 'Premium Vermicompost (5kg Pack)', price: 199, stock: 60 },
   { id: 'prod-service-2', name: 'Nagaon Home Garden Setup & Soil Health Visit', price: 799, stock: 12 },
+
+  // 100 Indoor Plants Catalog — Air Purifying (1-10)
+  { id: 'golden-money-plant', name: 'Golden Money Plant (Epipremnum aureum)', price: 59, stock: 25 },
+  { id: 'snake-plant-green', name: 'Snake Plant Green (Sansevieria zeylanica)', price: 89, stock: 25 },
+  { id: 'snake-plant-laurentii', name: 'Snake Plant Laurentii (Golden Edged)', price: 119, stock: 25 },
+  { id: 'dwarf-snake-plant-hahnii', name: 'Dwarf Snake Plant (Sansevieria hahnii)', price: 99, stock: 25 },
+  { id: 'snake-plant-moonshine', name: 'Snake Plant Moonshine (Silver Green)', price: 149, stock: 25 },
+  { id: 'areca-palm-sapling', name: 'Areca Palm (1–1.5 ft Sapling)', price: 119, stock: 25 },
+  { id: 'peace-lily-spathiphyllum', name: 'Peace Lily (Spathiphyllum)', price: 149, stock: 25 },
+  { id: 'spider-plant-chlorophytum', name: 'Spider Plant (Chlorophytum comosum)', price: 69, stock: 25 },
+  { id: 'green-zz-plant', name: 'Green ZZ Plant (Zamioculcas zamiifolia)', price: 149, stock: 25 },
+  { id: 'raven-zz-plant', name: 'Raven ZZ Plant (Black Foliage)', price: 249, stock: 25 },
+
+  // Pothos & Vines (11-20)
+  { id: 'neon-money-plant', name: 'Neon Money Plant (Epipremnum Neon)', price: 79, stock: 25 },
+  { id: 'marble-queen-pothos', name: 'Marble Queen Pothos', price: 89, stock: 25 },
+  { id: 'njoy-pothos', name: "N'Joy Pothos (Compact Variegated)", price: 99, stock: 25 },
+  { id: 'manjula-pothos', name: 'Manjula Pothos', price: 129, stock: 25 },
+  { id: 'satin-pothos-scindapsus', name: 'Satin Pothos (Scindapsus pictus)', price: 139, stock: 25 },
+  { id: 'cebu-blue-pothos', name: 'Cebu Blue Pothos', price: 149, stock: 25 },
+  { id: 'heartleaf-philodendron', name: 'Heartleaf Philodendron (P. hederaceum)', price: 89, stock: 25 },
+  { id: 'philodendron-brasil', name: 'Philodendron Brasil', price: 119, stock: 25 },
+  { id: 'philodendron-micans', name: 'Philodendron Micans (Velvet Leaf)', price: 159, stock: 25 },
+  { id: 'wandering-jew-zebrina', name: 'Wandering Jew (Tradescantia zebrina)', price: 59, stock: 25 },
+
+  // Syngonium (21-30)
+  { id: 'syngonium-green-classic', name: 'Syngonium Green Classic (Arrowhead Plant)', price: 59, stock: 25 },
+  { id: 'syngonium-white-butterfly', name: 'Syngonium White Butterfly', price: 69, stock: 25 },
+  { id: 'syngonium-pink-allusion', name: 'Syngonium Pink Allusion', price: 99, stock: 25 },
+  { id: 'syngonium-neon-robusta', name: 'Syngonium Neon Robusta (Full Pink)', price: 119, stock: 25 },
+  { id: 'syngonium-pixie', name: 'Syngonium Pixie (Mini Dwarf)', price: 79, stock: 25 },
+  { id: 'syngonium-berry-allusion', name: 'Syngonium Berry Allusion', price: 99, stock: 25 },
+  { id: 'syngonium-confetti', name: 'Syngonium Confetti (Pink Splash)', price: 149, stock: 25 },
+  { id: 'syngonium-albo-variegata', name: 'Syngonium Albo Variegata', price: 249, stock: 25 },
+  { id: 'syngonium-mojito', name: 'Syngonium Mojito (Mottled)', price: 229, stock: 25 },
+  { id: 'syngonium-wendlandii', name: 'Syngonium Wendlandii (Velvet Silver)', price: 179, stock: 25 },
+
+  // Aglaonema (31-40)
+  { id: 'aglaonema-silver-bay', name: 'Aglaonema Silver Bay', price: 149, stock: 25 },
+  { id: 'aglaonema-lipstick', name: 'Aglaonema Lipstick (Siam Aurora)', price: 169, stock: 25 },
+  { id: 'aglaonema-snow-white', name: 'Aglaonema Snow White', price: 159, stock: 25 },
+  { id: 'aglaonema-pink-valentine', name: 'Aglaonema Pink Valentine', price: 199, stock: 25 },
+  { id: 'aglaonema-super-red', name: 'Aglaonema Super Red', price: 229, stock: 25 },
+  { id: 'aglaonema-super-white', name: 'Aglaonema Super White', price: 219, stock: 25 },
+  { id: 'aglaonema-sparkling-sarah', name: 'Aglaonema Sparkling Sarah', price: 199, stock: 25 },
+  { id: 'aglaonema-dove', name: 'Aglaonema Dove (Classic Green-White)', price: 139, stock: 25 },
+  { id: 'aglaonema-tricolor', name: 'Aglaonema Tricolor (Pictum Camouflage)', price: 299, stock: 25 },
+  { id: 'aglaonema-peacock', name: 'Aglaonema Peacock (Striped Foliage)', price: 179, stock: 25 },
+
+  // Exotic & Monstera (41-50)
+  { id: 'monstera-deliciosa-sapling', name: 'Monstera Deliciosa (Swiss Cheese Plant)', price: 229, stock: 25 },
+  { id: 'monstera-adansonii', name: 'Monstera Adansonii (Broken Heart Plant)', price: 119, stock: 25 },
+  { id: 'philodendron-birkin', name: 'Philodendron Birkin (Pinstripe White)', price: 179, stock: 25 },
+  { id: 'philodendron-xanadu', name: 'Philodendron Xanadu', price: 149, stock: 25 },
+  { id: 'philodendron-selloum', name: 'Philodendron Selloum (Tree Philodendron)', price: 129, stock: 25 },
+  { id: 'philodendron-imperial-red', name: 'Philodendron Imperial Red', price: 189, stock: 25 },
+  { id: 'philodendron-moonlight', name: 'Philodendron Moonlight (Neon Gold)', price: 169, stock: 25 },
+  { id: 'philodendron-prince-of-orange', name: 'Philodendron Prince of Orange', price: 199, stock: 25 },
+  { id: 'philodendron-pink-princess-sapling', name: 'Philodendron Pink Princess (Sapling)', price: 299, stock: 25 },
+  { id: 'alocasia-polly', name: 'Alocasia Polly (African Mask)', price: 199, stock: 25 },
+
+  // Succulents (51-60)
+  { id: 'lucky-jade-plant', name: 'Lucky Jade Plant (Crassula ovata)', price: 69, stock: 25 },
+  { id: 'mini-dwarf-jade', name: 'Mini Dwarf Jade (Portulacaria afra)', price: 59, stock: 25 },
+  { id: 'aloe-vera-live-plant', name: 'Aloe Vera Live Plant', price: 49, stock: 25 },
+  { id: 'haworthia-zebra-succulent', name: 'Haworthia Zebra Succulent', price: 99, stock: 25 },
+  { id: 'echeveria-elegans', name: 'Echeveria Elegans (Rosette Succulent)', price: 99, stock: 25 },
+  { id: 'sedum-burrito-burros-tail', name: "Sedum Burrito (Burro's Tail)", price: 109, stock: 25 },
+  { id: 'string-of-pearls', name: 'String of Pearls (Senecio rowleyanus)', price: 119, stock: 25 },
+  { id: 'string-of-bananas', name: 'String of Bananas', price: 99, stock: 25 },
+  { id: 'kalanchoe-indoor-flowering', name: 'Kalanchoe Indoor Flowering', price: 99, stock: 25 },
+  { id: 'bunny-ear-cactus', name: 'Bunny Ear Cactus (Opuntia microdasys)', price: 89, stock: 25 },
+
+  // Lucky & Desk (61-70)
+  { id: 'two-layer-lucky-bamboo', name: '2-Layer Lucky Bamboo (Dracaena sanderiana)', price: 99, stock: 25 },
+  { id: 'three-layer-lucky-bamboo', name: '3-Layer Lucky Bamboo (Feng Shui)', price: 149, stock: 25 },
+  { id: 'lucky-bamboo-single-spiral', name: 'Lucky Bamboo Single Spiral Stick', price: 59, stock: 25 },
+  { id: 'chinese-money-plant-pilea', name: 'Chinese Money Plant (Pilea peperomioides)', price: 159, stock: 25 },
+  { id: 'watermelon-peperomia', name: 'Watermelon Peperomia', price: 129, stock: 25 },
+  { id: 'baby-rubber-plant-peperomia', name: 'Baby Rubber Plant (Peperomia obtusifolia)', price: 89, stock: 25 },
+  { id: 'variegated-peperomia-obtusifolia', name: 'Variegated Peperomia Obtusifolia', price: 99, stock: 25 },
+  { id: 'emerald-ripple-peperomia', name: 'Emerald Ripple Peperomia (Caperata)', price: 109, stock: 25 },
+  { id: 'fittonia-green-nerve-plant', name: 'Fittonia Green (Nerve Plant)', price: 79, stock: 25 },
+  { id: 'fittonia-pink-red-vein', name: 'Fittonia Pink / Red Vein', price: 89, stock: 25 },
+
+  // Palms & Dracaena (71-80)
+  { id: 'song-of-india', name: 'Song of India (Dracaena reflexa)', price: 89, stock: 25 },
+  { id: 'dracaena-marginata', name: 'Dracaena Marginata (Dragon Tree)', price: 119, stock: 25 },
+  { id: 'dracaena-mahatma', name: 'Dracaena Mahatma (Red Cordyline)', price: 99, stock: 25 },
+  { id: 'dracaena-massangeana', name: 'Dracaena Massangeana (Corn Plant)', price: 149, stock: 25 },
+  { id: 'dracaena-compacta', name: 'Dracaena Compacta (Janet Craig)', price: 129, stock: 25 },
+  { id: 'parlour-palm', name: 'Parlour Palm (Chamaedorea elegans)', price: 119, stock: 25 },
+  { id: 'chamaedorea-bamboo-palm', name: 'Chamaedorea Bamboo Palm', price: 139, stock: 25 },
+  { id: 'rhapis-lady-palm', name: 'Rhapis Lady Palm (Indoor Fan Palm)', price: 249, stock: 25 },
+  { id: 'rubber-plant-burgundy', name: 'Rubber Plant Burgundy (Ficus elastica)', price: 159, stock: 25 },
+  { id: 'rubber-plant-variegated-tineke', name: 'Rubber Plant Variegated (Tineke)', price: 229, stock: 25 },
+
+  // Calathea & Ficus (81-90)
+  { id: 'fiddle-leaf-fig', name: 'Fiddle Leaf Fig (Ficus lyrata)', price: 199, stock: 25 },
+  { id: 'ficus-bonsai-microcarpa', name: 'Ficus Bonsai (Ginseng / Microcarpa)', price: 299, stock: 25 },
+  { id: 'ficus-benjamina-weeping-fig', name: 'Ficus Benjamina (Weeping Fig)', price: 89, stock: 25 },
+  { id: 'calathea-makoyana-peacock', name: 'Calathea Makoyana (Peacock Plant)', price: 179, stock: 25 },
+  { id: 'calathea-orbifolia', name: 'Calathea Orbifolia (Silver Stripes)', price: 229, stock: 25 },
+  { id: 'calathea-medallion', name: 'Calathea Medallion', price: 189, stock: 25 },
+  { id: 'calathea-rattlesnake', name: 'Calathea Rattlesnake (Lancifolia)', price: 179, stock: 25 },
+  { id: 'maranta-prayer-plant', name: 'Maranta Prayer Plant (Red Vein)', price: 159, stock: 25 },
+  { id: 'dieffenbachia-camille', name: 'Dieffenbachia Camille (Dumb Cane)', price: 99, stock: 25 },
+  { id: 'dieffenbachia-reflector', name: 'Dieffenbachia Reflector (Camouflage)', price: 179, stock: 25 },
+
+  // Ferns & Hanging (91-100)
+  { id: 'boston-fern', name: 'Boston Fern (Nephrolepis exaltata)', price: 89, stock: 25 },
+  { id: 'maidenhair-fern', name: 'Maidenhair Fern (Adiantum)', price: 109, stock: 25 },
+  { id: 'asparagus-foxtail-fern', name: 'Asparagus Foxtail Fern', price: 89, stock: 25 },
+  { id: 'birds-nest-fern', name: "Bird's Nest Fern (Asplenium nidus)", price: 149, stock: 25 },
+  { id: 'english-ivy', name: 'English Ivy (Hedera helix)', price: 99, stock: 25 },
+  { id: 'string-of-hearts', name: 'String of Hearts (Ceropegia woodii)', price: 149, stock: 25 },
+  { id: 'turtle-vine', name: 'Turtle Vine (Callisia repens)', price: 49, stock: 25 },
+  { id: 'purple-heart-tradescantia', name: 'Purple Heart (Tradescantia pallida)', price: 49, stock: 25 },
+  { id: 'rex-begonia', name: 'Rex Begonia (Painted Foliage)', price: 129, stock: 25 },
+  { id: 'anthurium-indoor-flowering', name: 'Anthurium Indoor Flowering (Red / Pink)', price: 249, stock: 25 },
 ];
 
 const BASE_CATALOG_MAP = new Map(BASELINE_PRODUCTS.map((p) => [p.id, p]));

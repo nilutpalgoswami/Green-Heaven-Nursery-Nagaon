@@ -84,21 +84,31 @@ export const ProductPage: React.FC<{ id: string }> = ({ id }) => {
   };
 
   const specs: [string, string][] = [
-    ['Category', p.category],
+    ['Category', p.subCategory ? `${p.category} · ${p.subCategory}` : p.category],
     ...(p.isService
       ? []
       : ([
+          ['Pack / Pot Size', p.packSize || p.potSize || 'Pack of 1 (Grow Bag / 4-5 inch Nursery Pot)'],
           ['Sunlight Requirement', p.sunlight],
+          [
+            'Watering Need',
+            p.watering
+              ? `${p.watering}${p.wateringGuide ? ` — ${p.wateringGuide}` : ''}`
+              : p.wateringGuide || 'Water when topsoil feels dry to the touch',
+          ],
           ['Care Difficulty', p.careLevel],
-          ['Watering Schedule', p.wateringGuide || 'Water when topsoil feels dry to the touch'],
-          ['Pot / Sapling Size', p.potSize || 'Standard Nursery Grower Pot'],
+          ...(typeof p.petFriendly === 'boolean'
+            ? ([['Pet Friendly', p.petFriendly ? 'Yes — Non-toxic & pet safe' : 'Keep away from pets (mildly toxic if chewed)']] as [string, string][])
+            : []),
+          ...(p.careTip ? ([['Indian Climate Care Tip', p.careTip]] as [string, string][]) : []),
         ] as [string, string][])),
     ['Grown & Dispatched By', STORE_CONFIG.brandName],
     ['Nursery Location', STORE_CONFIG.address],
   ];
 
   const waInquiry = encodeURIComponent(
-    `Hello Green Heaven Nursery, I have a question about "${p.name}" (${inr(p.price)}).`
+    p.whatsappOrderText ||
+      `Hello Green Heaven Nursery, I want to order "${p.name}" at ${inr(p.price)}.`
   );
 
   return (
@@ -163,10 +173,21 @@ export const ProductPage: React.FC<{ id: string }> = ({ id }) => {
         {/* Right: Contiguous Purchase Details */}
         <div className="lg:col-span-6 space-y-5">
           <div>
-            <div className="flex items-center gap-2 text-xs text-[#525B54] mb-1.5">
+            <div className="flex items-center flex-wrap gap-2 text-xs text-[#525B54] mb-1.5">
               <span>{p.category}</span>
+              {p.subCategory && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-medium text-[#1B4332]">{p.subCategory}</span>
+                </>
+              )}
               <span aria-hidden="true">·</span>
               <span>{p.careLevel}</span>
+              {p.petFriendly && (
+                <span className="text-[11px] font-semibold text-[#1E7E4E] bg-[#E8F1EC] px-2 py-0.5 rounded-full">
+                  Pet Friendly
+                </span>
+              )}
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold text-[#181C18] leading-snug">
               {p.name}
@@ -306,7 +327,7 @@ export const ProductPage: React.FC<{ id: string }> = ({ id }) => {
             </div>
           )}
 
-          {/* Direct Nursery WhatsApp Help */}
+          {/* Direct Nursery WhatsApp Order / Help */}
           <div className="pt-3">
             <a
               href={`${STORE_CONFIG.whatsappUrl}?text=${waInquiry}`}
@@ -315,7 +336,7 @@ export const ProductPage: React.FC<{ id: string }> = ({ id }) => {
               className="inline-flex items-center gap-2 text-xs font-semibold text-[#1B4332] hover:underline"
             >
               <MessageCircle className="w-4 h-4" />
-              <span>Ask our nursery team for real-time sapling photos on WhatsApp</span>
+              <span>Order or ask for live sapling photos on WhatsApp</span>
             </a>
           </div>
         </div>
