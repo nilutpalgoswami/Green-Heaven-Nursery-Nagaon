@@ -24,7 +24,7 @@ import { PriceBox } from './CartPage';
 import { BotanicalImage } from '../components/shop/Bits';
 import {
   createServerRazorpayOrder,
-  launchRazorpayStandardCheckout,
+  launchRazorpayMagicCheckout,
 } from '../lib/razorpayClient';
 
 const field =
@@ -115,7 +115,7 @@ export const CheckoutPage: React.FC = () => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
 
-  // Razorpay Checkout lifecycle state (prevents duplicate orders & handles retries)
+  // Razorpay Magic Checkout lifecycle state (prevents duplicate orders & handles retries)
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [paymentStageText, setPaymentStageText] = useState('');
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
@@ -423,7 +423,7 @@ export const CheckoutPage: React.FC = () => {
     setPaymentStageText('Opening Razorpay Standard Checkout...');
 
     // 3. Open Razorpay Standard Checkout modal
-    const launchResult = await launchRazorpayStandardCheckout({
+    const launchResult = await launchRazorpayMagicCheckout({
       keyId: serverOrder.keyId,
       razorpayOrderId: serverOrder.razorpayOrderId,
       amountInPaise: serverOrder.amount,
@@ -490,7 +490,7 @@ export const CheckoutPage: React.FC = () => {
       setIsProcessingPayment(false);
       setPaymentStageText('');
       setPaymentErrorBanner(
-        launchResult.error || 'Could not launch Razorpay Checkout window.'
+        launchResult.error || 'Could not launch Razorpay Magic Checkout window.'
       );
     }
   };
