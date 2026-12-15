@@ -420,9 +420,9 @@ export const CheckoutPage: React.FC = () => {
       )})`,
     });
 
-    setPaymentStageText('Opening Razorpay Standard Checkout...');
+    setPaymentStageText('Opening Razorpay Magic Checkout...');
 
-    // 3. Open Razorpay Standard Checkout modal
+    // 3. Open Razorpay Magic Checkout
     const launchResult = await launchRazorpayMagicCheckout({
       keyId: serverOrder.keyId,
       razorpayOrderId: serverOrder.razorpayOrderId,
@@ -708,14 +708,14 @@ export const CheckoutPage: React.FC = () => {
           </div>
         </Section>
 
-        {/* Step 3: Payment Method (Razorpay Standard Checkout Only) */}
+        {/* Step 3: Payment Method (Razorpay Magic Checkout Only) */}
         <Section n={3} title="Payment Method (Razorpay Secure Checkout)">
           <div className="p-4 rounded-[10px] border border-[#1B4332] bg-[#E8F1EC]/70 flex items-start gap-3">
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-bold text-sm text-[#0F4229] flex items-center gap-1.5">
                   <CreditCard className="w-4 h-4 text-[#1B4332]" />
-                  <span>Razorpay Standard Checkout (Instant Auto-Verification)</span>
+                  <span>Razorpay Magic Checkout (Instant Auto-Verification)</span>
                 </span>
                 <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#1B4332] text-white">
                   100% Secure Prepaid
