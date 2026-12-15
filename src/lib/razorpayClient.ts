@@ -59,19 +59,16 @@ declare global {
 let scriptLoadingPromise: Promise<boolean> | null = null;
 
 /**
- * Dynamically loads the official Razorpay Standard Checkout script (`https://checkout.razorpay.com/v1/checkout.js`).
+ * Dynamically loads the official Razorpay Magic Checkout script (`https://checkout.razorpay.com/v1/magic-checkout.js`).
  */
 export function loadRazorpayCheckoutScript(): Promise<boolean> {
-  if (typeof window !== 'undefined' && window.Razorpay) {
-    return Promise.resolve(true);
-  }
   if (scriptLoadingPromise) {
     return scriptLoadingPromise;
   }
 
   scriptLoadingPromise = new Promise((resolve) => {
     const existing = document.querySelector<HTMLScriptElement>(
-      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+      'script[src="https://checkout.razorpay.com/v1/magic-checkout.js"]'
     );
     if (existing) {
       existing.addEventListener('load', () => resolve(Boolean(window.Razorpay)));
@@ -83,7 +80,7 @@ export function loadRazorpayCheckoutScript(): Promise<boolean> {
     }
 
     const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.src = 'https://checkout.razorpay.com/v1/magic-checkout.js';
     script.async = true;
     script.onload = () => resolve(Boolean(window.Razorpay));
     script.onerror = () => {
@@ -261,7 +258,7 @@ export interface LaunchRazorpayStandardCheckoutParams {
   onDismissed: () => void;
 }
 
-export async function launchRazorpayStandardCheckout(
+export async function launchRazorpayMagicCheckout(
   params: LaunchRazorpayStandardCheckoutParams
 ): Promise<{ launched: boolean; error?: string }> {
   const loaded = await loadRazorpayCheckoutScript();
@@ -269,7 +266,7 @@ export async function launchRazorpayStandardCheckout(
     return {
       launched: false,
       error:
-        'Could not load Razorpay Standard Checkout script. Please check your internet connection or disable ad-blockers.',
+        'Could not load Razorpay Magic Checkout script. Please check your internet connection or disable ad-blockers.',
     };
   }
 
