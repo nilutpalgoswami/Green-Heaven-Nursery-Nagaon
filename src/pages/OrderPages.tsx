@@ -17,7 +17,8 @@ import { Order, OrderStatus, PaymentStatus } from '../types/nursery';
 import { SHOP } from '../config/storeConfig';
 import {
   createServerRazorpayOrder,
-  launchRazorpayStandardCheckout,
+  launchRazorpayMagicCheckout,
+  type VerifyServerRazorpayPaymentResponse,
 } from '../lib/razorpayClient';
 
 const STEPS: OrderStatus[] = ['Pending', 'Ready to Ship', 'Shipped', 'Delivered'];
@@ -160,7 +161,7 @@ export const OrderPage: React.FC<{ id: string; placed: boolean }> = ({ id, place
       razorpayOrderId: serverOrder.razorpayOrderId,
     });
 
-    const launched = await launchRazorpayStandardCheckout({
+    const launched = await launchRazorpayMagicCheckout({
       keyId: serverOrder.keyId,
       razorpayOrderId: serverOrder.razorpayOrderId,
       amountInPaise: serverOrder.amount,
@@ -170,7 +171,7 @@ export const OrderPage: React.FC<{ id: string; placed: boolean }> = ({ id, place
       customerPhone: o.customerPhone,
       customerEmail: customerUser?.email || firebaseUser?.email || undefined,
       description: `Order ${o.id} · ${o.items.length} item(s)`,
-      onVerifiedSuccess: async (verified) => {
+      onVerifiedSuccess: async (verified: VerifyServerRazorpayPaymentResponse) => {
         await updateOrderPayment(o.id, {
           paymentMethod: 'RAZORPAY',
           paymentStatus: 'PAID',
@@ -182,7 +183,7 @@ export const OrderPage: React.FC<{ id: string; placed: boolean }> = ({ id, place
         setIsRetryingRazorpay(false);
         pushToast({ message: `Payment verified! Order ${o.id} is now PAID.` });
       },
-      onVerificationFailed: async (errMsg, payId) => {
+      onVerificationFailed: async (errMsg: string, payId?: string) => {
         await updateOrderPayment(o.id, {
           paymentMethod: 'RAZORPAY',
           paymentStatus: 'FAILED',
@@ -192,7 +193,7 @@ export const OrderPage: React.FC<{ id: string; placed: boolean }> = ({ id, place
         setIsRetryingRazorpay(false);
         setRetryError(`Verification failed: ${errMsg}`);
       },
-      onPaymentFailed: async (errMsg, payId) => {
+      onPaymentFailed: async (errMsg: string, payId?: string) => {
         await updateOrderPayment(o.id, {
           paymentMethod: 'RAZORPAY',
           paymentStatus: 'FAILED',
