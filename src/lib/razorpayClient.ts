@@ -61,7 +61,7 @@ let scriptLoadingPromise: Promise<boolean> | null = null;
 /**
  * Dynamically loads the official Razorpay Magic Checkout script (`https://checkout.razorpay.com/v1/magic-checkout.js`).
  */
-export function loadRazorpayCheckoutScript(): Promise<boolean> {
+export function loadRazorpayMagicCheckoutScript(): Promise<boolean> {
   if (scriptLoadingPromise) {
     return scriptLoadingPromise;
   }
@@ -242,7 +242,7 @@ export async function verifyServerRazorpayPayment(
   }
 }
 
-export interface LaunchRazorpayStandardCheckoutParams {
+export interface LaunchRazorpayMagicCheckoutParams {
   keyId: string;
   razorpayOrderId: string;
   amountInPaise: number;
@@ -259,9 +259,9 @@ export interface LaunchRazorpayStandardCheckoutParams {
 }
 
 export async function launchRazorpayMagicCheckout(
-  params: LaunchRazorpayStandardCheckoutParams
+  params: LaunchRazorpayMagicCheckoutParams
 ): Promise<{ launched: boolean; error?: string }> {
-  const loaded = await loadRazorpayCheckoutScript();
+  const loaded = await loadRazorpayMagicCheckoutScript();
   if (!loaded || !window.Razorpay) {
     return {
       launched: false,
