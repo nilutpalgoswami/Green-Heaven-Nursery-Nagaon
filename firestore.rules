@@ -194,7 +194,8 @@ service cloud.firestore {
       data.deliveryType in [
         'Nursery Pickup (Kawaimari)',
         'Local Delivery (Nagaon)',
-        'Express Courier (Assam)'
+        'Express Courier (Assam)',
+        'India Post Parcel (All India)'
       ] &&
       data.paymentMethod is string && data.paymentMethod.size() >= 3 && data.paymentMethod.size() <= 20 && data.paymentMethod in ['RAZORPAY', 'UPI'] &&
       data.paymentStatus is string && data.paymentStatus.size() >= 4 && data.paymentStatus.size() <= 20 && data.paymentStatus in ['PENDING', 'PAID', 'FAILED'] &&
