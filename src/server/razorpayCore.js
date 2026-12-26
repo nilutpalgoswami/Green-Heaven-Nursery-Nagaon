@@ -474,9 +474,20 @@ export async function createRazorpayOrderHandler(body) {
   }
 
   try {
+    const magicLineItems = verifiedItems.map((item) => ({
+      sku: item.productId,
+      variant_id: item.productId,
+      price: Math.round(item.price * 100),
+      offer_price: Math.round(item.price * 100),
+      quantity: item.quantity,
+      name: item.name,
+      description: item.name,
+    }));
     const rzpOrder = await razorpayInstance.client.orders.create({
       amount: amountInPaise,
       currency: 'INR',
+      line_items_total: Math.round(subtotal * 100),
+      line_items: magicLineItems,
       receipt: orderId.slice(0, 40),
       notes: {
         nurseryOrderId: orderId.slice(0, 40),
