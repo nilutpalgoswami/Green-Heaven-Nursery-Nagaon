@@ -1,5 +1,4 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { getRazorpayClient } from '../../src/server/razorpayCore.js';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;
@@ -65,8 +64,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     let shippingFeePaise = 0;
     if (razorpayOrderId) {
-      const { client } = getRazorpayClient();
-      const order = await client.orders.fetch(razorpayOrderId);
+      const keyId = String(process.env.RAZORPAY_KEY_ID || '').trim();
+      const keySecret = String(process.env.RAZORPAY_KEY_SECRET || '').trim();
+      if (!keyId || !keySecret) {
+        throw new Error('Razorpay server credentials are not configured.');
+      }
+      const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+      const orderResponse = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(razorpayOrderId)}`, {
+        method: 'GET',
+        headers: { Authorization: `Basic ${auth}`, Accept: 'application/json' },
+      });
+      if (!orderResponse.ok) {
+        throw new Error(`Razorpay order lookup failed (HTTP ${orderResponse.status}).`);
+      }
+      const order = await orderResponse.json() as { amount?: number; line_items_total?: number };
       const amount = Number(order.amount);
       const lineItemsTotal = Number(order.line_items_total);
       if (
