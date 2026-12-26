@@ -311,7 +311,7 @@ export const CheckoutPage: React.FC = () => {
         !pin.startsWith('7820')
       ) {
         e.pin =
-          'Nagaon Local Delivery is for Nagaon PIN codes (7820xx). Select All-India / Assam Courier for your PIN.';
+          'Nagaon Local Delivery is for Nagaon PIN codes (7820xx). Select India Post Parcel for delivery outside Nagaon.';
       }
       if (addr.trim().length < 6)
         e.addr = 'Enter your complete delivery address (house, street, area)';
@@ -599,10 +599,10 @@ export const CheckoutPage: React.FC = () => {
                 />
                 <Radio
                   name="delivery_method"
-                  checked={delivery === 'Express Courier (Assam)'}
-                  onChange={() => pickDelivery('Express Courier (Assam)')}
-                  title="Assam & All-India Live-Plant Safe Courier"
-                  sub="Breathable packaging across Assam & All India · 3–7 days"
+                  checked={delivery === 'India Post Parcel (All India)'}
+                  onChange={() => pickDelivery('India Post Parcel (All India)')}
+                  title="India Post Parcel (All India)"
+                  sub="₹80 flat shipping estimate. Final India Post booking, postage and live-plant acceptance must be confirmed before dispatch."
                   right={inr(COURIER_FEE)}
                 />
               </>
