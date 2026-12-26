@@ -198,7 +198,7 @@ export function getRazorpayCredentials() {
   return { keyId, keySecret, webhookSecret, mode };
 }
 
-function getRazorpayClient() {
+export function getRazorpayClient() {
   const { keyId, keySecret, mode } = getRazorpayCredentials();
   if (!keyId || !keySecret || mode === 'unconfigured') {
     const missing = [];
@@ -681,17 +681,26 @@ export async function verifyRazorpayPaymentHandler(body) {
       };
     }
 
-    if (existingRecord && Number(payment.amount) !== existingRecord.amountInPaise) {
+    // Fetch the authoritative Razorpay order amount. Magic Checkout may update
+    // the order total after its shipping method is selected.
+    const razorpayOrder = await razorpayInstance.client.orders.fetch(rzpOrderId);
+    const expectedAmount = Number(razorpayOrder.amount);
+    if (
+      !Number.isInteger(expectedAmount) ||
+      expectedAmount < 100 ||
+      Number(payment.amount) !== expectedAmount
+    ) {
       return {
         status: 400,
         payload: {
           ok: false,
           verified: false,
           paymentStatus: 'FAILED',
-          error: 'Paid amount does not match the server-calculated order total.',
+          error: 'Paid amount does not match the final Razorpay order amount.',
         },
       };
     }
+    if (existingRecord) existingRecord.amountInPaise = expectedAmount;
 
     if (payment.status !== 'captured' && payment.status !== 'authorized') {
       return {
