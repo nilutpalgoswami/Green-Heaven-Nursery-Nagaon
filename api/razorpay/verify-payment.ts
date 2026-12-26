@@ -5,10 +5,7 @@ interface VercelRequest extends IncomingMessage {
   body?: unknown;
 }
 
-interface VercelResponse extends ServerResponse {
-  status?: (code: number) => VercelResponse;
-  json?: (data: unknown) => void;
-}
+type VercelResponse = ServerResponse;
 
 function sendJson(res: VercelResponse, statusCode: number, payload: Record<string, unknown>) {
   res.statusCode = statusCode;
