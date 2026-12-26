@@ -639,7 +639,7 @@ export const CheckoutPage: React.FC = () => {
                       !nextPin.startsWith('7820') &&
                       delivery === 'Local Delivery (Nagaon)'
                     ) {
-                      pickDelivery('Express Courier (Assam)');
+                      pickDelivery('India Post Parcel (All India)');
                     }
                   }}
                   inputMode="numeric"
