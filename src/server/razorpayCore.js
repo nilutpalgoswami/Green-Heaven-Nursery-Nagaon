@@ -21,6 +21,7 @@ const ALLOWED_DELIVERY_TYPES = [
   'Nursery Pickup (Kawaimari)',
   'Local Delivery (Nagaon)',
   'Express Courier (Assam)',
+  'India Post Parcel (All India)',
 ];
 
 /**
