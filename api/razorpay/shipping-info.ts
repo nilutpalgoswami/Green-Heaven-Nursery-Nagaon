@@ -59,7 +59,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       String(process.env.GREEN_HEAVEN_SERVICEABLE_PIN_CODES || '')
         .split(',')
         .map((pin) => pin.trim())
-        .filter((pin) => /^\\d{6}$/.test(pin))
+        .filter((pin) => /^\d{6}$/.test(pin))
     );
 
     let shippingFeePaise = 0;
@@ -95,7 +95,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .map((address: Address, index: number) => {
         const pin = String(address.zipcode || '').trim();
         const isIndia = String(address.country || 'IN').toUpperCase() === 'IN';
-        const serviceable = isIndia && /^\\d{6}$/.test(pin) && verifiedPins.has(pin);
+        const serviceable = isIndia && /^\d{6}$/.test(pin) && verifiedPins.has(pin);
         return {
           id: String(address.id || index),
           zipcode: pin,
