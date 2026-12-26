@@ -37,9 +37,11 @@ async function readBody(req: VercelRequest): Promise<Record<string, unknown>> {
 
 /**
  * Magic Checkout shipping contract.
- * Only exact PIN codes explicitly verified by the nursery are serviceable.
- * The shipping amount is read from the server-created Razorpay order so it
- * matches the delivery fee already included in that order. COD is disabled.
+ * Accepts valid-format Indian PIN codes for India-wide order placement.
+ * This is NOT a live India Post serviceability lookup: final parcel acceptance,
+ * live-plant eligibility, postage and delivery availability must be confirmed
+ * with India Post before dispatch. The shipping amount is read from the
+ * server-created Razorpay order. COD is disabled.
  */
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET' && req.method !== 'POST') {
@@ -55,13 +57,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ? JSON.parse(body.addresses)
           : [];
     const razorpayOrderId = String(body.razorpay_order_id || '').trim();
-    const verifiedPins = new Set(
-      String(process.env.GREEN_HEAVEN_SERVICEABLE_PIN_CODES || '')
-        .split(',')
-        .map((pin) => pin.trim())
-        .filter((pin) => /^\d{6}$/.test(pin))
-    );
-
     let shippingFeePaise = 0;
     if (razorpayOrderId) {
       const keyId = String(process.env.RAZORPAY_KEY_ID || '').trim();
@@ -95,7 +90,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .map((address: Address, index: number) => {
         const pin = String(address.zipcode || '').trim();
         const isIndia = String(address.country || 'IN').toUpperCase() === 'IN';
-        const serviceable = isIndia && /^\d{6}$/.test(pin) && verifiedPins.has(pin);
+        // Indian PIN codes are six digits and do not begin with zero.
+        // This enables India-wide checkout by PIN format only; it does not
+        // claim that India Post has confirmed the destination or plant parcel.
+        const serviceable = isIndia && /^[1-9]\d{5}$/.test(pin);
         return {
           id: String(address.id || index),
           zipcode: pin,
@@ -104,8 +102,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           shipping_methods: [
             {
               id: 'prepaid-flat-rate',
-              name: 'Prepaid delivery',
-              description: 'Green Heaven Nursery verified delivery area',
+              name: 'India Post delivery (prepaid)',
+              description: 'India-wide PIN format accepted; final India Post booking and live-plant acceptance are subject to confirmation.',
               serviceable,
               shipping_fee: serviceable ? shippingFeePaise : 0,
               cod: false,
