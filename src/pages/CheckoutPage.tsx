@@ -24,7 +24,7 @@ import { PriceBox } from './CartPage';
 import { BotanicalImage } from '../components/shop/Bits';
 import {
   createServerRazorpayOrder,
-  launchRazorpayStandardCheckout,
+  launchRazorpayMagicCheckout,
 } from '../lib/razorpayClient';
 
 const field =
@@ -423,7 +423,7 @@ export const CheckoutPage: React.FC = () => {
     setPaymentStageText('Opening Razorpay Magic Checkout...');
 
     // 3. Open Razorpay Magic Checkout modal
-    const launchResult = await launchRazorpayStandardCheckout({
+    const launchResult = await launchRazorpayMagicCheckout({
       keyId: serverOrder.keyId,
       razorpayOrderId: serverOrder.razorpayOrderId,
       amountInPaise: serverOrder.amount,
