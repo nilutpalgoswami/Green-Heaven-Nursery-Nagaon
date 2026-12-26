@@ -18,8 +18,8 @@ const ASSAM_RATES = [
   { maxGrams: 1500, rupees: 117 },
   { maxGrams: 2000, rupees: 160 },
   { maxGrams: 3000, rupees: 219 },
-  { maxGrams: 4000, rupees: 278 },
-  { maxGrams: 5000, rupees: 337 },
+  { maxGrams: 4000, rupees: 268 },
+  { maxGrams: 5000, rupees: 324 },
 ];
 
 function send(res: VercelResponse, status: number, payload: Record<string, unknown>) {
@@ -62,19 +62,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return send(res, 400, { ok: false, error: 'Packed parcel weight must be between 1g and 5000g.' });
     }
 
-    if (pin.startsWith('7820')) {
-      return send(res, 200, {
-        ok: true,
-        originPincode: ORIGIN_PIN,
-        destinationPincode: pin,
-        deliveryType: 'Local Delivery (Nagaon)',
-        shippingEstimateRupees: 40,
-        estimateType: 'nursery-local-flat-fee',
-        note: 'Local nursery delivery estimate. Free local delivery above the configured order threshold.',
-        paymentReady: false,
-      });
-    }
-
     const sameStateAssam = pin.startsWith('78');
     if (!sameStateAssam) {
       return send(res, 200, {
@@ -100,8 +87,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       originPincode: ORIGIN_PIN,
       destinationPincode: pin,
       packedWeightGrams: weight,
-      deliveryType: 'Express Courier (Assam)',
-      carrier: 'India Post Parcel Retail reference tariff',
+      deliveryType: 'India Post Parcel Retail (Assam)',
+      carrier: 'India Post Parcel Retail reference tariff (within-state slab)',
+      tariffEffectiveFrom: '2026-08-01',
       postageBeforeTaxRupees: band.rupees,
       shippingEstimateRupees: null,
       estimateType: 'postage-reference-before-tax',
