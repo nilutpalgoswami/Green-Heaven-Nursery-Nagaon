@@ -129,7 +129,8 @@ export interface OrderItem {
 export type DeliveryType =
   | 'Nursery Pickup (Kawaimari)'
   | 'Local Delivery (Nagaon)'
-  | 'Express Courier (Assam)';
+  | 'Express Courier (Assam)'
+  | 'India Post Parcel (All India)';
 
 export type PaymentMethod = 'RAZORPAY' | 'UPI';
 
