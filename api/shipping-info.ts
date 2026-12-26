@@ -5,11 +5,7 @@ interface VercelRequest extends IncomingMessage {
   query?: Record<string, string | string[] | undefined>;
 }
 
-interface VercelResponse extends ServerResponse {
-  statusCode: number;
-  setHeader(name: string, value: string): void;
-  end(body?: string): void;
-}
+type VercelResponse = ServerResponse;
 
 const ORIGIN_PIN = '782002';
 const ASSAM_RATES = [
