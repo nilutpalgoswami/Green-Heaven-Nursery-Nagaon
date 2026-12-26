@@ -263,7 +263,7 @@ export interface LaunchRazorpayStandardCheckoutParams {
   onDismissed: () => void;
 }
 
-export async function launchRazorpayStandardCheckout(
+export async function launchRazorpayMagicCheckout(
   params: LaunchRazorpayStandardCheckoutParams
 ): Promise<{ launched: boolean; error?: string }> {
   const loaded = await loadRazorpayCheckoutScript();
