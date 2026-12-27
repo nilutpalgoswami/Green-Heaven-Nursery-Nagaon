@@ -89,8 +89,8 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product: p }) => {
   const wished = isWishlisted(p.id);
 
   return (
-    <article className="bg-white rounded-[12px] border border-[#E4E8E5] elevated-hover flex flex-col overflow-hidden group relative">
-      <div className="relative bg-[#F2F5F3] aspect-[4/3] overflow-hidden">
+    <article className="bg-white rounded-[18px] border border-[#E5E9E1] elevated-hover flex flex-col overflow-hidden group relative shadow-[0_5px_22px_rgba(27,57,38,0.045)] hover:shadow-[0_16px_36px_rgba(27,57,38,0.11)]">
+      <div className="relative bg-[#F2F4EC] aspect-square overflow-hidden">
         <Link to={`/product/${p.id}`} className="block w-full h-full" aria-label={p.name}>
           <BotanicalImage
             src={p.image}
@@ -125,7 +125,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product: p }) => {
         )}
       </div>
 
-      <div className="p-3 sm:p-4 flex flex-col gap-1.5 flex-1">
+      <div className="p-3.5 sm:p-4.5 flex flex-col gap-2 flex-1">
         <div className="flex items-center gap-1 text-[11px] sm:text-xs text-[#525B54]">
           <span className="truncate">{p.subCategory || p.category}</span>
           <span aria-hidden="true" className="hidden sm:inline">·</span>
@@ -154,7 +154,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product: p }) => {
             type="button"
             onClick={() => addToCart(p, 1, true)}
             disabled={p.stock === 0}
-            className="w-full sm:w-auto text-xs font-semibold px-3 sm:px-3.5 py-2 rounded-[8px] bg-[#1B4332] text-white hover:bg-[#133124] active:bg-[#0E241A] disabled:bg-[#F2F5F3] disabled:text-[#525B54] disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+            className="w-full sm:w-auto text-xs font-semibold px-4 py-2.5 rounded-full bg-[#214F36] text-white hover:bg-[#173D2B] active:bg-[#0E241A] disabled:bg-[#F2F5F3] disabled:text-[#525B54] disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
           >
             {p.stock === 0 ? 'Sold Out' : 'Add to Cart'}
           </button>
