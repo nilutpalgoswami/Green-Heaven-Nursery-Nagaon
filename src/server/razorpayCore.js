@@ -448,11 +448,40 @@ export async function createRazorpayOrderHandler(body) {
     };
   }
 
+  // Magic Checkout requires line_items_total and line_items on the server-created order.
+  // Product amounts are in paise; shipping remains the difference between amount and line_items_total.
+  const lineItems = verifiedItems.map((item) => ({
+    sku: item.productId,
+    variant_id: `${item.productId}-default`,
+    price: Math.round(item.price * 100),
+    offer_price: Math.round(item.price * 100),
+    quantity: item.quantity,
+    name: item.name,
+    description: `${item.name} from Green Heaven Nursery`.slice(0, 500),
+  }));
+  const lineItemsTotalPaise = lineItems.reduce(
+    (sum, item) => sum + item.offer_price * item.quantity,
+    0
+  );
+  if (
+    !Number.isSafeInteger(lineItemsTotalPaise) ||
+    lineItemsTotalPaise !== Math.round(subtotal * 100) ||
+    amountInPaise < lineItemsTotalPaise
+  ) {
+    return {
+      status: 500,
+      payload: { ok: false, error: 'Could not validate Magic Checkout line-item totals.' },
+    };
+  }
+  const lineItemsFingerprint = JSON.stringify(lineItems);
+
   // If an unpaid Razorpay order already exists for this orderId with the exact same server-calculated amount, reuse it
   if (
     existingRecord &&
     existingRecord.paymentStatus === 'PENDING' &&
     existingRecord.amountInPaise === amountInPaise &&
+    existingRecord.lineItemsTotalPaise === lineItemsTotalPaise &&
+    existingRecord.lineItemsFingerprint === lineItemsFingerprint &&
     existingRecord.razorpayOrderId
   ) {
     return {
@@ -478,6 +507,8 @@ export async function createRazorpayOrderHandler(body) {
       amount: amountInPaise,
       currency: 'INR',
       receipt: orderId.slice(0, 40),
+      line_items_total: lineItemsTotalPaise,
+      line_items: lineItems,
       notes: {
         nurseryOrderId: orderId.slice(0, 40),
         deliveryType: String(deliveryType).slice(0, 60),
@@ -492,6 +523,8 @@ export async function createRazorpayOrderHandler(body) {
       orderId,
       razorpayOrderId: rzpOrder.id,
       amountInPaise,
+      lineItemsTotalPaise,
+      lineItemsFingerprint,
       subtotal,
       deliveryFee,
       total,
@@ -657,6 +690,7 @@ export async function verifyRazorpayPaymentHandler(body) {
   // 3. Server-to-Server verification with Razorpay API to confirm payment status and order match
   try {
     const payment = await razorpayInstance.client.payments.fetch(rzpPaymentId);
+    const razorpayOrder = await razorpayInstance.client.orders.fetch(rzpOrderId);
 
     if (payment.order_id !== rzpOrderId) {
       return {
@@ -670,6 +704,18 @@ export async function verifyRazorpayPaymentHandler(body) {
       };
     }
 
+    if (Number(payment.amount) !== Number(razorpayOrder.amount)) {
+      return {
+        status: 400,
+        payload: {
+          ok: false,
+          verified: false,
+          paymentStatus: 'FAILED',
+          error: 'Paid amount does not match the server-created Razorpay order amount.',
+        },
+      };
+    }
+
     if (existingRecord && Number(payment.amount) !== existingRecord.amountInPaise) {
       return {
         status: 400,
@@ -678,6 +724,21 @@ export async function verifyRazorpayPaymentHandler(body) {
           verified: false,
           paymentStatus: 'FAILED',
           error: 'Paid amount does not match the server-calculated order total.',
+        },
+      };
+    }
+
+    if (
+      existingRecord?.lineItemsTotalPaise !== undefined &&
+      Number(razorpayOrder.line_items_total) !== existingRecord.lineItemsTotalPaise
+    ) {
+      return {
+        status: 400,
+        payload: {
+          ok: false,
+          verified: false,
+          paymentStatus: 'FAILED',
+          error: 'Razorpay line-item total does not match the server-calculated subtotal.',
         },
       };
     }
