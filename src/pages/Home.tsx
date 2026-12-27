@@ -298,58 +298,87 @@ export const Home: React.FC = () => {
 
   return (
     <div className="bg-white overflow-x-hidden">
-      {/* 1. Hero Banner Section */}
-      <section className="relative w-full min-h-[420px] sm:min-h-[520px] lg:min-h-[600px] flex items-center overflow-hidden bg-[#0F4229]">
-        <img
-          src={activeSlide.image}
-          alt={activeSlide.title}
-          className="absolute inset-0 w-full h-full object-cover object-center transition-all duration-500"
-        />
-        <div className="absolute inset-0 bg-[#0F4229]/75" />
-        <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20 text-center text-white space-y-5">
-          <span className="inline-block px-3.5 py-1.5 rounded-full bg-white/15 backdrop-blur-xs text-xs sm:text-sm font-semibold tracking-wide text-[#E8F5E9] border border-white/20">
-            {activeSlide.badge}
-          </span>
-          <h1 className="text-2xl sm:text-4xl lg:text-5xl font-bold text-white leading-[1.15] tracking-tight max-w-3xl mx-auto">
-            {activeSlide.title}
-          </h1>
-          <p className="text-sm sm:text-lg text-white/90 max-w-2xl mx-auto leading-relaxed">
-            {activeSlide.subtitle}
-          </p>
-          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-            <Link
-              to={activeSlide.ctaPrimary.to}
-              className="w-full sm:w-auto justify-center px-7 py-3.5 rounded-[6px] bg-[#348E38] hover:bg-[#2A742E] text-white font-semibold text-sm sm:text-base transition-colors inline-flex items-center gap-2 shadow-lg"
-            >
-              <span>{activeSlide.ctaPrimary.label}</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-            <a
-              href={activeSlide.ctaSecondary.href}
-              className="w-full sm:w-auto justify-center px-7 py-3.5 rounded-[6px] bg-white hover:bg-[#E8F5E9] text-[#0F4229] font-semibold text-sm sm:text-base transition-colors inline-flex items-center"
-            >
-              {activeSlide.ctaSecondary.label}
-            </a>
+      {/* 1. Premium split hero */}
+      <section className="relative isolate overflow-hidden bg-[#F4F3EA]">
+        <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_12%_18%,rgba(191,211,170,0.35),transparent_32%),radial-gradient(circle_at_90%_82%,rgba(222,197,151,0.25),transparent_30%)]" />
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-9 sm:py-14 lg:py-20">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            <div className="lg:col-span-5 relative z-10 text-center lg:text-left">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#D8E2D1] bg-white/80 px-3.5 py-2 text-[11px] sm:text-xs font-semibold tracking-[0.12em] uppercase text-[#376347] shadow-sm">
+                <span className="w-2 h-2 rounded-full bg-[#6D956B]" />
+                Grown with care in Nagaon, Assam
+              </div>
+              <p className="mt-6 text-xs sm:text-sm font-semibold tracking-[0.2em] uppercase text-[#8B7652]">
+                Green Heaven Nursery · Kawaimari
+              </p>
+              <h1 className="mt-3 font-serif text-[2.45rem] leading-[1.08] sm:text-5xl lg:text-[3.65rem] font-semibold tracking-[-0.045em] text-[#173D2B]">
+                Bring home a little more <span className="italic text-[#64845D]">green.</span>
+              </h1>
+              <p className="mt-5 max-w-xl mx-auto lg:mx-0 text-sm sm:text-base leading-7 text-[#58665B]">
+                Explore healthy flower, fruit, indoor, ornamental and vegetable plants, along with earthworm vermicompost — thoughtfully raised for gardens across Assam.
+              </p>
+              <div className="mt-7 flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3">
+                <Link
+                  to="/search"
+                  className="inline-flex min-h-12 items-center justify-center gap-3 rounded-full bg-[#214F36] px-7 py-3.5 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(33,79,54,0.18)] transition hover:-translate-y-0.5 hover:bg-[#173D2B]"
+                >
+                  Explore the collection <ArrowRight className="w-4 h-4" />
+                </Link>
+                <a
+                  href="#quote-section"
+                  className="inline-flex min-h-12 items-center justify-center rounded-full border border-[#C8D2C3] bg-white/70 px-7 py-3.5 text-sm font-semibold text-[#214F36] transition hover:bg-white"
+                >
+                  Talk to our nursery
+                </a>
+              </div>
+              <div className="mt-8 flex flex-wrap justify-center lg:justify-start gap-x-6 gap-y-3 text-xs font-medium text-[#5B6C5E]">
+                <span className="inline-flex items-center gap-2"><Check className="w-4 h-4 text-[#64845D]" /> Hand-checked plants</span>
+                <span className="inline-flex items-center gap-2"><MapPin className="w-4 h-4 text-[#64845D]" /> Nagaon, Assam</span>
+              </div>
+            </div>
+
+            <div className="lg:col-span-7 relative">
+              <div className="relative mx-auto max-w-2xl">
+                <div className="absolute -inset-3 sm:-inset-5 rounded-[2rem] border border-[#D8DDCF] rotate-2" />
+                <div className="relative overflow-hidden rounded-[1.5rem] sm:rounded-[2rem] bg-[#DDE6D7] shadow-[0_24px_70px_rgba(27,57,38,0.18)] aspect-[4/3]">
+                  <img
+                    src={activeSlide.image}
+                    alt={activeSlide.title}
+                    className="w-full h-full object-cover transition-all duration-500"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#102F20]/55 via-transparent to-transparent" />
+                  <div className="absolute left-4 bottom-4 sm:left-7 sm:bottom-7 text-white">
+                    <p className="text-[10px] sm:text-xs uppercase tracking-[0.18em] font-semibold text-white/80">From our nursery to your home</p>
+                    <p className="mt-1 font-serif text-xl sm:text-2xl font-semibold">A greener everyday starts here.</p>
+                  </div>
+                </div>
+                <div className="absolute -bottom-5 right-3 sm:right-8 rounded-2xl border border-[#E4E8DD] bg-white px-4 py-3 sm:px-5 sm:py-4 shadow-xl">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-full bg-[#EDF2E8] flex items-center justify-center text-[#55764F]"><Sprout className="w-5 h-5" /></div>
+                    <div>
+                      <p className="text-xs sm:text-sm font-bold text-[#214F36]">Rooted in local care</p>
+                      <p className="text-[10px] sm:text-xs text-[#778176]">Kawaimari · Haibargaon</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="absolute top-4 right-4 sm:top-6 sm:right-6 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSlideIdx((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)}
+                    aria-label="Previous featured collection"
+                    className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/90 text-[#214F36] flex items-center justify-center shadow-md hover:bg-white"
+                  ><ChevronLeft className="w-5 h-5" /></button>
+                  <button
+                    type="button"
+                    onClick={() => setSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length)}
+                    aria-label="Next featured collection"
+                    className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/90 text-[#214F36] flex items-center justify-center shadow-md hover:bg-white"
+                  ><ChevronRight className="w-5 h-5" /></button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
-
-        {/* Carousel Prev / Next Controls */}
-        <button
-          type="button"
-          onClick={() => setSlideIdx((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length)}
-          aria-label="Previous slide"
-          className="hidden sm:flex absolute left-4 lg:left-6 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-[#348E38]/85 hover:bg-[#348E38] text-white items-center justify-center transition-colors"
-        >
-          <ChevronLeft className="w-6 h-6" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length)}
-          aria-label="Next slide"
-          className="hidden sm:flex absolute right-4 lg:right-6 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-[#348E38]/85 hover:bg-[#348E38] text-white items-center justify-center transition-colors"
-        >
-          <ChevronRight className="w-6 h-6" />
-        </button>
       </section>
 
       {/* 2. Top Feature Strip (3 Overlapping White Cards) */}
