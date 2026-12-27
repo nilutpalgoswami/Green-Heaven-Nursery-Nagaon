@@ -22,6 +22,8 @@ export interface RazorpayFailurePayload {
 
 interface RazorpayCheckoutOptions {
   key: string;
+  one_click_checkout: boolean;
+  show_coupons?: boolean;
   amount: number;
   currency: string;
   name: string;
