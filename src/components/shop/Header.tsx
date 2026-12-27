@@ -164,7 +164,7 @@ export const Header: React.FC = () => {
       {/* Topbar End */}
 
       {/* Gardener Template Sticky Navbar Start */}
-      <header className="sticky top-0 z-40 bg-white shadow-sm border-b border-[#E4E8E5]">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xl shadow-[0_5px_24px_rgba(20,54,34,0.07)] border-b border-[#E7EBE3]">
         <div className="max-w-[1440px] mx-auto pl-4 sm:pl-6 lg:pl-10 pr-4 lg:pr-0 h-16 lg:h-20 flex items-center justify-between gap-4">
           {/* Left: Hamburger (mobile) + Gardener Brand Title */}
           <div className="flex items-center gap-3 shrink-0">
@@ -178,7 +178,7 @@ export const Header: React.FC = () => {
             </button>
             <Link
               to="/"
-              className="font-serif text-xl sm:text-2xl lg:text-[28px] font-bold tracking-tight text-[#0F4229] whitespace-nowrap shrink-0"
+              className="font-serif text-xl sm:text-2xl lg:text-[28px] font-semibold tracking-[-0.04em] text-[#173D2B] whitespace-nowrap shrink-0"
             >
               Green Heaven Nursery
             </Link>
@@ -261,7 +261,7 @@ export const Header: React.FC = () => {
                   onKeyDown={handleKeyDown}
                   placeholder="Search plants, saplings..."
                   autoComplete="off"
-                  className="w-full h-10 pl-9 pr-3 rounded-[6px] bg-[#F4F9F4] border border-[#E4E8E5] focus:border-[#348E38] focus:bg-white text-sm text-[#0F4229] placeholder:text-[#525368] focus:outline-none transition-colors"
+                  className="w-full h-10 pl-9 pr-3 rounded-full bg-[#F5F6F0] border border-[#E5E9E1] focus:border-[#8BA184] focus:bg-white text-sm text-[#173D2B] placeholder:text-[#7A8478] focus:outline-none transition-colors"
                 />
                 <Search className="w-4 h-4 text-[#348E38] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               </form>
@@ -458,7 +458,7 @@ export const Header: React.FC = () => {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search plants, Kaji Nemu, vermicompost..."
-              className="w-full h-10 pl-9 pr-16 rounded-[6px] bg-[#F4F9F4] border border-[#E4E8E5] text-base sm:text-sm text-[#0F4229] placeholder:text-[#525368] focus:outline-none focus:border-[#348E38] focus:bg-white"
+              className="w-full h-10 pl-9 pr-16 rounded-full bg-[#F5F6F0] border border-[#E5E9E1] text-base sm:text-sm text-[#173D2B] placeholder:text-[#7A8478] focus:outline-none focus:border-[#8BA184] focus:bg-white"
             />
             <Search className="w-4 h-4 text-[#348E38] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             {q.trim().length > 0 && (
