@@ -691,6 +691,35 @@ export async function verifyRazorpayPaymentHandler(body) {
   try {
     const payment = await razorpayInstance.client.payments.fetch(rzpPaymentId);
     const razorpayOrder = await razorpayInstance.client.orders.fetch(rzpOrderId);
+    const razorpayLineItemsTotal = Number(razorpayOrder.line_items_total);
+
+    if (orderId && razorpayOrder.receipt !== orderId) {
+      return {
+        status: 400,
+        payload: {
+          ok: false,
+          verified: false,
+          paymentStatus: 'FAILED',
+          error: 'Razorpay order receipt does not match the nursery order.',
+        },
+      };
+    }
+
+    if (
+      !Number.isSafeInteger(razorpayLineItemsTotal) ||
+      razorpayLineItemsTotal < 0 ||
+      razorpayLineItemsTotal > Number(razorpayOrder.amount)
+    ) {
+      return {
+        status: 400,
+        payload: {
+          ok: false,
+          verified: false,
+          paymentStatus: 'FAILED',
+          error: 'Razorpay order is missing valid Magic Checkout line-item totals.',
+        },
+      };
+    }
 
     if (payment.order_id !== rzpOrderId) {
       return {
