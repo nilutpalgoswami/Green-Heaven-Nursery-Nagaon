@@ -57,33 +57,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           ? JSON.parse(body.addresses)
           : [];
     const razorpayOrderId = String(body.razorpay_order_id || '').trim();
-    let shippingFeePaise = 0;
-    if (razorpayOrderId) {
-      const keyId = String(process.env.RAZORPAY_KEY_ID || '').trim();
-      const keySecret = String(process.env.RAZORPAY_KEY_SECRET || '').trim();
-      if (!keyId || !keySecret) {
-        throw new Error('Razorpay server credentials are not configured.');
-      }
-      const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
-      const orderResponse = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(razorpayOrderId)}`, {
-        method: 'GET',
-        headers: { Authorization: `Basic ${auth}`, Accept: 'application/json' },
-      });
-      if (!orderResponse.ok) {
-        throw new Error(`Razorpay order lookup failed (HTTP ${orderResponse.status}).`);
-      }
-      const order = await orderResponse.json() as { amount?: number; line_items_total?: number };
-      const amount = Number(order.amount);
-      const lineItemsTotal = Number(order.line_items_total);
-      if (
-        Number.isInteger(amount) &&
-        Number.isInteger(lineItemsTotal) &&
-        amount >= lineItemsTotal &&
-        lineItemsTotal >= 0
-      ) {
-        shippingFeePaise = amount - lineItemsTotal;
-      }
+    // Fail closed: never silently return a zero-cost shipping method when the
+    // server-created Razorpay order or its totals cannot be verified.
+    if (!/^order_[A-Za-z0-9]+$/.test(razorpayOrderId)) {
+      return send(res, 200, { addresses: [] });
     }
+
+    const keyId = String(process.env.RAZORPAY_KEY_ID || '').trim();
+    const keySecret = String(process.env.RAZORPAY_KEY_SECRET || '').trim();
+    if (!keyId || !keySecret) {
+      throw new Error('Razorpay server credentials are not configured.');
+    }
+    const auth = Buffer.from(keyId + ':' + keySecret).toString('base64');
+    const orderResponse = await fetch('https://api.razorpay.com/v1/orders/' + encodeURIComponent(razorpayOrderId), {
+      method: 'GET',
+      headers: { Authorization: 'Basic ' + auth, Accept: 'application/json' },
+    });
+    if (!orderResponse.ok) {
+      throw new Error('Razorpay order lookup failed (HTTP ' + orderResponse.status + ').');
+    }
+    const order = await orderResponse.json() as { amount?: number; line_items_total?: number };
+    const amount = Number(order.amount);
+    const lineItemsTotal = Number(order.line_items_total);
+    if (
+      !Number.isSafeInteger(amount) ||
+      !Number.isSafeInteger(lineItemsTotal) ||
+      amount < 100 ||
+      lineItemsTotal < 0 ||
+      amount < lineItemsTotal
+    ) {
+      throw new Error('Razorpay order does not contain verifiable line-item and total amounts.');
+    }
+    const shippingFeePaise = amount - lineItemsTotal;
 
     const addresses = rawAddresses
       .filter((address: unknown): address is Address => Boolean(address && typeof address === 'object'))
