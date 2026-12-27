@@ -68,6 +68,10 @@ export interface Product {
   originalPrice?: number;
   stock: number;
   image: string;
+  /** User-supplied nursery photo URL or /images/plants/<slug>.jpg override (empty by default) */
+  customImage?: string;
+  /** Exact unique Wikipedia page title or scientific/cultivar search term for this plant */
+  botanicalQuery?: string;
   /** Additional gallery images uploaded by seller (Meesho/Flipkart style) */
   images?: string[];
   description: string;

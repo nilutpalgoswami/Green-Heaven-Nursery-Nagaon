@@ -3,6 +3,7 @@ import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
 import { useNursery } from '../context/NurseryContext';
 import { Link, navigate } from '../lib/router';
 import { StockNote } from '../components/shop/Bits';
+import { PlantImage } from '../components/PlantImage';
 import { inr, discountPct } from '../lib/format';
 import { FREE_DELIVERY_ABOVE, MAX_QTY_PER_ITEM } from '../config';
 
@@ -60,7 +61,16 @@ export const CartPage: React.FC = () => {
             const off = discountPct(p.price, p.originalPrice);
             return (
               <div key={p.id} className="p-4 flex gap-4">
-                <Link to={`/product/${p.id}`} className="shrink-0"><img src={p.image} alt={p.name} width={96} height={96} className="w-20 h-20 sm:w-24 sm:h-24 rounded object-cover" /></Link>
+                <Link to={`/product/${p.id}`} className="shrink-0">
+                  <PlantImage
+                    plant={p}
+                    compact
+                    hoverZoom={false}
+                    enableAdminSwap={false}
+                    wrapperClassName="relative w-20 h-20 sm:w-24 sm:h-24 rounded overflow-hidden border border-stone-200"
+                    className="w-full h-full object-cover"
+                  />
+                </Link>
                 <div className="flex-1 min-w-0">
                   <Link to={`/product/${p.id}`} className="font-semibold text-sm hover:text-brand-light line-clamp-2">{p.name}</Link>
                   <div className="text-xs text-stone-500 mt-0.5">{p.category}</div>

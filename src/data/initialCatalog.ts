@@ -12,6 +12,8 @@ export const CORE_NURSERY_PRODUCTS: Product[] = [
     originalPrice: 550,
     stock: 14,
     image: '/images/monstera.jpg',
+    customImage: '/images/monstera.jpg',
+    botanicalQuery: 'Monstera deliciosa specimen',
     description:
       'Iconic split-leaf tropical beauty that purifies air and creates a luxury botanical statement for living spaces.',
     careLevel: 'Easy',
@@ -40,6 +42,8 @@ export const CORE_NURSERY_PRODUCTS: Product[] = [
     originalPrice: 350,
     stock: 22,
     image: '/images/snake_plant.jpg',
+    customImage: '/images/snake_plant.jpg',
+    botanicalQuery: 'Sansevieria trifasciata specimen',
     description:
       'Ultra-resilient architectural foliage known as an oxygen purifier for bedrooms and work desks.',
     careLevel: 'Low Maintenance',
@@ -66,6 +70,8 @@ export const CORE_NURSERY_PRODUCTS: Product[] = [
     originalPrice: 480,
     stock: 9,
     image: '/images/indoor_plants.jpg',
+    customImage: '/images/indoor_plants.jpg',
+    botanicalQuery: 'Tropical foliage houseplant',
     description:
       'Selected shade-loving tropical broadleaf potted in organic nursery compost blend.',
     careLevel: 'Easy',
@@ -94,6 +100,8 @@ export const CORE_NURSERY_PRODUCTS: Product[] = [
     originalPrice: 220,
     stock: 35,
     image: '/images/hibiscus.jpg',
+    customImage: '/images/hibiscus.jpg',
+    botanicalQuery: 'Hibiscus rosa-sinensis',
     description:
       'Prolific year-round giant blooming hibiscus acclimatized for Nagaon climate and Assam rains.',
     careLevel: 'Easy',
@@ -115,6 +123,8 @@ export const CORE_NURSERY_PRODUCTS: Product[] = [
     originalPrice: 300,
     stock: 28,
     image: '/images/flower_plants.jpg',
+    customImage: '/images/flower_plants.jpg',
+    botanicalQuery: 'Bougainvillea spectabilis',
     description:
       'Assorted seasonal flowering varieties (Bougainvillea, Jasmine, and Hybrid Rose) ready for garden beds.',
     careLevel: 'Easy',
@@ -137,6 +147,8 @@ export const CORE_NURSERY_PRODUCTS: Product[] = [
     originalPrice: 280,
     stock: 40,
     image: '/images/kaji_nemu.jpg',
+    customImage: '/images/kaji_nemu.jpg',
+    botanicalQuery: 'Kaji Nemu',
     description:
       'Authentic GI-tagged Assam lemon saplings prized for its strong aroma and juicy fruit.',
     careLevel: 'Easy',
@@ -159,6 +171,8 @@ export const CORE_NURSERY_PRODUCTS: Product[] = [
     originalPrice: 400,
     stock: 18,
     image: '/images/fruit_plants.jpg',
+    customImage: '/images/fruit_plants.jpg',
+    botanicalQuery: 'Mangifera indica',
     description:
       'High-yield grafted fruit plant (Sweet Mango / All-season Guava) with vigorous rootstock development.',
     careLevel: 'Moderate',
@@ -181,6 +195,8 @@ export const CORE_NURSERY_PRODUCTS: Product[] = [
     originalPrice: 480,
     stock: 16,
     image: '/images/areca_palm.jpg',
+    customImage: '/images/areca_palm.jpg',
+    botanicalQuery: 'Chrysalidocarpus lutescens',
     description:
       'Graceful feathery golden-cane palm fronds that provide instant tropical privacy and serene elegance.',
     careLevel: 'Easy',
@@ -202,6 +218,8 @@ export const CORE_NURSERY_PRODUCTS: Product[] = [
     originalPrice: 650,
     stock: 7,
     image: '/images/ornamental_plants.jpg',
+    customImage: '/images/ornamental_plants.jpg',
+    botanicalQuery: 'Livistona chinensis',
     description:
       'Stately architectural palm suitable for entranceways, front lawns, and luxury commercial landscapes.',
     careLevel: 'Moderate',
@@ -223,7 +241,9 @@ export const CORE_NURSERY_PRODUCTS: Product[] = [
     price: 260,
     originalPrice: 320,
     stock: 24,
-    image: '/images/flower_plants.jpg',
+    image: '',
+    customImage: '',
+    botanicalQuery: 'Codiaeum variegatum',
     description:
       'Multi-toned vibrant variegated foliage providing stunning contrast against green backdrops.',
     careLevel: 'Easy',
@@ -244,6 +264,8 @@ export const CORE_NURSERY_PRODUCTS: Product[] = [
     originalPrice: 150,
     stock: 50,
     image: '/images/tulsi.jpg',
+    customImage: '/images/tulsi.jpg',
+    botanicalQuery: 'Ocimum tenuiflorum',
     description:
       'Revered holy basil with deep purple & vibrant emerald leaves, soothing natural fragrance, and wellness properties.',
     careLevel: 'Easy',
@@ -267,6 +289,8 @@ export const CORE_NURSERY_PRODUCTS: Product[] = [
     originalPrice: 250,
     stock: 60,
     image: '/images/vermicompost.jpg',
+    customImage: '/images/vermicompost.jpg',
+    botanicalQuery: 'Vermicompost',
     description:
       'Earthworm-based vermicompost that improves soil structure and moisture retention. Suitable for pots, kitchen gardens and fruit saplings.',
     careLevel: 'Low Maintenance',
@@ -288,6 +312,8 @@ export const CORE_NURSERY_PRODUCTS: Product[] = [
     originalPrice: 1000,
     stock: 12,
     image: '/images/vegetable_plants.jpg',
+    customImage: '/images/vegetable_plants.jpg',
+    botanicalQuery: 'Kitchen garden',
     description:
       'On-site consultation by our senior nursery horticulturist: soil testing, plant health diagnostic, pruning & pest treatment.',
     careLevel: 'Easy',

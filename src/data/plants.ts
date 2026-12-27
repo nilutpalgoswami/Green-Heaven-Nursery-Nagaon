@@ -17,6 +17,10 @@ export interface IndoorPlantSeed {
   careTip: string;
   petFriendly: boolean;
   badge: string;
+  /** Optional real nursery photo URL or /images/plants/<slug>.jpg override (leave "" for auto Wikipedia/Commons fetch) */
+  customImage?: string;
+  /** Distinct Wikipedia page title or scientific/cultivar name unique to this plant */
+  botanicalQuery: string;
   careLevel?: CareLevel;
   spaceTags?: SpaceTag[];
 }
@@ -44,88 +48,6 @@ function deriveCareLevel(subCategory: IndoorSubCategory, watering: WateringLevel
   return 'Easy';
 }
 
-function resolvePlantImage(seed: IndoorPlantSeed): string {
-  const slug = seed.slug;
-
-  // Specific plant-to-photo matches
-  if (slug.includes('snake-plant') || slug.includes('zz-plant')) {
-    return '/images/snake_plant.jpg';
-  }
-  if (slug.includes('palm')) {
-    return '/images/areca_palm.jpg';
-  }
-  if (slug.includes('monstera') || slug === 'alocasia-polly') {
-    return '/images/monstera.jpg';
-  }
-  if (slug === 'anthurium-indoor-flowering' || slug === 'kalanchoe-indoor-flowering') {
-    return '/images/flower_plants.jpg';
-  }
-  if (
-    slug === 'philodendron-imperial-red' ||
-    slug === 'philodendron-prince-of-orange' ||
-    slug === 'philodendron-pink-princess-sapling' ||
-    slug === 'rex-begonia'
-  ) {
-    return '/images/aglaonema_colorful.jpg';
-  }
-  if (
-    slug.includes('rubber-plant') ||
-    slug.includes('ficus') ||
-    slug === 'fiddle-leaf-fig' ||
-    slug === 'song-of-india' ||
-    slug === 'dracaena-mahatma'
-  ) {
-    return '/images/ornamental_plants.jpg';
-  }
-  if (
-    slug === 'peace-lily-spathiphyllum' ||
-    slug === 'spider-plant-chlorophytum' ||
-    slug.includes('dieffenbachia') ||
-    slug.includes('dracaena-')
-  ) {
-    return '/images/indoor_plants.jpg';
-  }
-  if (slug === 'fittonia-pink-red-vein') {
-    return '/images/syngonium_pink_green.jpg';
-  }
-  if (slug === 'watermelon-peperomia' || slug === 'emerald-ripple-peperomia') {
-    return '/images/indoor_plants.jpg';
-  }
-  if (
-    slug === 'english-ivy' ||
-    slug === 'string-of-hearts' ||
-    slug === 'turtle-vine' ||
-    slug === 'purple-heart-tradescantia' ||
-    slug === 'golden-money-plant'
-  ) {
-    return '/images/pothos_money_plant.jpg';
-  }
-
-  // Subcategory-level verified nursery photography
-  switch (seed.subCategory) {
-    case 'Pothos & Vines':
-      return '/images/pothos_money_plant.jpg';
-    case 'Syngonium':
-      return '/images/syngonium_pink_green.jpg';
-    case 'Aglaonema':
-      return '/images/aglaonema_colorful.jpg';
-    case 'Exotic & Monstera':
-      return '/images/monstera.jpg';
-    case 'Succulents':
-      return '/images/succulents_jade_aloe.jpg';
-    case 'Lucky & Desk':
-      return '/images/lucky_bamboo_desk.jpg';
-    case 'Palms & Dracaena':
-      return '/images/areca_palm.jpg';
-    case 'Calathea & Ficus':
-    case 'Ferns & Hanging':
-      return '/images/calathea_ferns_hanging.jpg';
-    case 'Air Purifying':
-    default:
-      return '/images/indoor_plants.jpg';
-  }
-}
-
 function buildIndoorPlant(seed: IndoorPlantSeed): Product {
   const originalPrice = Math.round(seed.price * 1.25);
   const careLevel = seed.careLevel ?? deriveCareLevel(seed.subCategory, seed.watering);
@@ -138,7 +60,7 @@ function buildIndoorPlant(seed: IndoorPlantSeed): Product {
     spaceTags.add('gifting');
   }
 
-  const imageUrl = resolvePlantImage(seed);
+  const customImage = seed.customImage?.trim() ?? '';
 
   return {
     id: seed.slug,
@@ -148,8 +70,10 @@ function buildIndoorPlant(seed: IndoorPlantSeed): Product {
     price: seed.price,
     originalPrice,
     stock: 25,
-    image: imageUrl,
-    images: [imageUrl],
+    image: customImage,
+    customImage,
+    botanicalQuery: seed.botanicalQuery,
+    images: customImage ? [customImage] : [],
     description: `${seed.name} (${seed.subCategory}) — healthy live indoor plant grown at Green Heaven Nursery, Kawaimari, Nagaon. ${seed.careTip}`,
     careLevel,
     sunlight: seed.sunlight,
@@ -172,7 +96,7 @@ function buildIndoorPlant(seed: IndoorPlantSeed): Product {
 
 /**
  * Complete 100 Indoor Plants catalog (10 sub-categories × 10 plants each)
- * with genuine, budget-friendly Indian nursery pricing.
+ * with genuine, budget-friendly Indian nursery pricing and 100 unique botanical queries.
  */
 const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
   // =========================================================================
@@ -188,6 +112,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Grows effortlessly in soil or water; trim trailing vines in monsoon to encourage fuller indoor growth.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Epipremnum aureum',
     spaceTags: ['low-light', 'office-desk', 'beginner-friendly', 'gifting'],
   },
   {
@@ -200,6 +126,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Avoid overwatering during Assam humidity; let the potting mix dry fully between waterings.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Dracaena trifasciata',
     spaceTags: ['low-light', 'office-desk', 'beginner-friendly'],
   },
   {
@@ -212,6 +140,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Keep near a bright window to preserve the bright yellow leaf edges and use well-draining sandy soil.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Dracaena trifasciata Laurentii',
     spaceTags: ['low-light', 'office-desk', 'gifting'],
   },
   {
@@ -224,6 +154,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Water at the soil rim instead of the leaf rosette center to prevent rot in humid weather.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Sansevieria trifasciata Hahnii',
     spaceTags: ['low-light', 'office-desk', 'gifting'],
   },
   {
@@ -236,6 +168,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Give bright filtered indoor light to maintain its signature pale silvery-green leaves.',
     petFriendly: false,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Sansevieria Moonshine',
     spaceTags: ['low-light', 'office-desk'],
   },
   {
@@ -248,6 +182,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Loves Assam humidity; mist fronds weekly and keep away from harsh afternoon sun to stop brown tips.',
     petFriendly: true,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Dypsis lutescens',
     spaceTags: ['pet-friendly', 'beginner-friendly'],
   },
   {
@@ -260,6 +196,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Leaves droop gently to remind you when thirsty; feed diluted vermicompost tea monthly for white blooms.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Spathiphyllum',
     spaceTags: ['low-light', 'gifting'],
   },
   {
@@ -272,6 +210,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Use stored or filtered water when possible to prevent leaf-tip browning in warm Indian summers.',
     petFriendly: true,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Chlorophytum comosum',
     spaceTags: ['pet-friendly', 'beginner-friendly'],
   },
   {
@@ -284,6 +224,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Stores water in underground rhizomes; water only once every 2 weeks in Indian monsoon and winter.',
     petFriendly: false,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Zamioculcas',
     spaceTags: ['low-light', 'office-desk', 'beginner-friendly'],
   },
   {
@@ -296,6 +238,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'New shoots emerge lime-green and mature into glossy jet-black; keep soil airy with cocopeat and perlite.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Zamioculcas zamiifolia Raven',
     spaceTags: ['low-light', 'office-desk', 'gifting'],
   },
 
@@ -312,6 +256,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Place in bright indirect light near a window so the electric lime leaves stay glowing and bright.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Epipremnum aureum Neon',
     spaceTags: ['low-light', 'beginner-friendly'],
   },
   {
@@ -324,6 +270,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Needs slightly brighter indirect light than Golden Pothos to preserve crisp creamy-white marbling.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Epipremnum aureum Marble Queen',
     spaceTags: ['beginner-friendly'],
   },
   {
@@ -336,6 +284,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Allow top 2 inches of soil to dry before watering to prevent brown spots on white leaf patches.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: "Epipremnum aureum N'Joy",
     spaceTags: ['office-desk', 'beginner-friendly'],
   },
   {
@@ -348,6 +298,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Thrives in humid Indian rooms with gentle airflow; wipe wide variegated leaves monthly with a damp cloth.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Epipremnum aureum Manjula',
   },
   {
     slug: 'satin-pothos-scindapsus',
@@ -359,6 +311,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Leaves curl slightly when ready for water; avoid misting velvety silver leaves heavily at night.',
     petFriendly: false,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Scindapsus pictus',
     spaceTags: ['low-light'],
   },
   {
@@ -371,6 +325,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Train onto a cocopeat moss pole during monsoon to unlock larger silvery-blue foliage.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Epipremnum pinnatum Cebu Blue',
   },
   {
     slug: 'heartleaf-philodendron',
@@ -382,6 +338,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'One of the easiest trailing plants for Indian apartments; pinch tips every 2 months for a bushy basket.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Philodendron hederaceum',
     spaceTags: ['low-light', 'beginner-friendly'],
   },
   {
@@ -394,6 +352,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Keep in bright curtain-filtered light so every heart-shaped leaf shows vibrant lemon-yellow stripes.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Philodendron hederaceum Brasil',
   },
   {
     slug: 'philodendron-micans',
@@ -405,6 +365,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Keep out of direct harsh sun to protect its shimmering bronze-green velvety leaf sheen.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Philodendron hederaceum var. hederaceum',
   },
   {
     slug: 'wandering-jew-zebrina',
@@ -416,6 +378,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Water directly at the soil base rather than over leaves, and give 1–2 hours of gentle morning light for rich purple stripes.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Tradescantia zebrina',
     spaceTags: ['beginner-friendly'],
   },
 
@@ -432,6 +396,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Adapts wonderfully to Indian indoor humidity; prune leggy stems anytime to keep a lush table bush.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Syngonium podophyllum',
     spaceTags: ['low-light', 'office-desk', 'beginner-friendly'],
   },
   {
@@ -444,6 +410,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Rotate the pot weekly near a bright window so the creamy-white arrowhead foliage grows evenly.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Syngonium podophyllum White Butterfly',
     spaceTags: ['office-desk', 'beginner-friendly'],
   },
   {
@@ -456,6 +424,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Give bright indirect daylight to intensify the pastel blush-pink veins on every new leaf.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Syngonium podophyllum Pink Allusion',
     spaceTags: ['office-desk', 'gifting'],
   },
   {
@@ -468,6 +438,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Keep in bright filtered light and feed balanced vermicompost once a month for bubblegum-pink leaves.',
     petFriendly: false,
     badge: 'Vastu Favorite',
+    customImage: '',
+    botanicalQuery: 'Syngonium podophyllum Neon Robusta',
     spaceTags: ['office-desk', 'gifting'],
   },
   {
@@ -480,6 +452,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Naturally compact desk plant; water only when the top inch of cocopeat-rich soil turns dry.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Syngonium podophyllum Pixie',
     spaceTags: ['low-light', 'office-desk', 'beginner-friendly'],
   },
   {
@@ -492,6 +466,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Thrives in warm Assam summers; mist lightly in dry winter afternoons to prevent crispy margins.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Syngonium podophyllum Berry Allusion',
   },
   {
     slug: 'syngonium-confetti',
@@ -503,6 +479,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Bright morning window light brings out vibrant magenta speckles across the soft green leaves.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Syngonium podophyllum Confetti',
   },
   {
     slug: 'syngonium-albo-variegata',
@@ -514,6 +492,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Provide bright indirect light and a chunky airy mix with bark and perlite to keep half-moon white leaves crisp.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Syngonium podophyllum Albo-Variegatum',
   },
   {
     slug: 'syngonium-mojito',
@@ -525,6 +505,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Thrives in warm humid balconies or bright indoor corners; avoid cold AC drafts directly on leaves.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Syngonium podophyllum Mojito',
   },
   {
     slug: 'syngonium-wendlandii',
@@ -536,6 +518,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Loves shaded humid spots; keep potting mix evenly moist without letting water stagnate in the saucer.',
     petFriendly: false,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Syngonium wendlandii',
     spaceTags: ['low-light'],
   },
 
@@ -552,6 +536,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Super forgiving indoor foliage; tolerates AC offices and low-light corners when watered sparingly.',
     petFriendly: false,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Aglaonema Silver Bay',
     spaceTags: ['low-light', 'office-desk', 'beginner-friendly'],
   },
   {
@@ -564,6 +550,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Bright filtered indoor light intensifies the fiery crimson leaf rims; use loose cocopeat-perlite soil.',
     petFriendly: false,
     badge: 'Vastu Favorite',
+    customImage: '',
+    botanicalQuery: 'Aglaonema Siam Aurora',
     spaceTags: ['gifting'],
   },
   {
@@ -576,6 +564,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Water only when top 2 inches dry out; keep away from harsh midday sun so white spots never scorch.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Aglaonema commutatum',
     spaceTags: ['low-light', 'office-desk'],
   },
   {
@@ -588,6 +578,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Protect from soggy monsoon pots by using a terracotta or well-drained pot with airy potting mix.',
     petFriendly: false,
     badge: 'Vastu Favorite',
+    customImage: '',
+    botanicalQuery: 'Aglaonema Pink Valentine',
     spaceTags: ['gifting'],
   },
   {
@@ -600,6 +592,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Give bright indirect light near an east window to keep new leaves rich scarlet-red all year.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Aglaonema Super Red',
     spaceTags: ['gifting'],
   },
   {
@@ -612,6 +606,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Wipe white foliage softly every 2 weeks so dust never blocks light absorption indoors.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Aglaonema Super White',
   },
   {
     slug: 'aglaonema-sparkling-sarah',
@@ -623,6 +619,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Thrives in warm humid rooms; reduce watering frequency to once a week during cool Assam winters.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Aglaonema Sparkling Sarah',
   },
   {
     slug: 'aglaonema-dove',
@@ -634,6 +632,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Excellent beginner Chinese Evergreen that stays lush even in dim living rooms with minimal watering.',
     petFriendly: false,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Aglaonema crispum',
     spaceTags: ['low-light', 'beginner-friendly'],
   },
   {
@@ -646,6 +646,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Collector gem that loves high humidity and chunky aerated soil; never let roots sit in wet saucers.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Aglaonema pictum',
   },
   {
     slug: 'aglaonema-peacock',
@@ -657,6 +659,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Place in medium-to-low indirect light and feed mild organic vermicompost every 45 days.',
     petFriendly: false,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Aglaonema costatum',
     spaceTags: ['low-light'],
   },
 
@@ -673,6 +677,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Add a moss stick as it matures and keep in bright filtered light to develop dramatic split leaves.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Monstera deliciosa',
     spaceTags: ['gifting'],
   },
   {
@@ -685,6 +691,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Grows rapidly in humid Assam summers; use chunky cocopeat-bark soil and let it trail or climb.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Monstera adansonii',
     spaceTags: ['beginner-friendly'],
   },
   {
@@ -697,6 +705,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Compact upright grower; keep in bright indirect window light so creamy pinstripes stay sharp.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Philodendron Birkin',
     spaceTags: ['office-desk', 'gifting'],
   },
   {
@@ -709,6 +719,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Forms a sculpted architectural mound; loves shaded verandas and bright airy living rooms.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Thaumatophyllum xanadu',
   },
   {
     slug: 'philodendron-selloum',
@@ -720,6 +732,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Hardy tropical statement plant that handles Assam heat well in bright shade with weekly deep watering.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Thaumatophyllum bipinnatifidum',
   },
   {
     slug: 'philodendron-imperial-red',
@@ -731,6 +745,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'New leaves unfurl glossy burgundy-red before deepening to dark green; wipe leaves to keep them shiny.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Philodendron erubescens',
   },
   {
     slug: 'philodendron-moonlight',
@@ -742,6 +758,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Self-heading tabletop plant; bright curtain-filtered sunlight keeps fresh leaves glowing chartreuse.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Philodendron Moonlight',
     spaceTags: ['office-desk'],
   },
   {
@@ -754,6 +772,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Watch new shoots shift from bright tangerine to copper and emerald; water when top 2 inches dry.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Philodendron Prince of Orange',
   },
   {
     slug: 'philodendron-pink-princess-sapling',
@@ -765,6 +785,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Place in bright indirect light with warm humidity and chunky aroid soil to encourage bold pink variegation.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Philodendron erubescens Pink Princess',
   },
   {
     slug: 'alocasia-polly',
@@ -776,6 +798,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Use an ultra-draining mix and reduce watering if it slows down in winter; it rebounds vigorously in spring.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Alocasia × amazonica',
   },
 
   // =========================================================================
@@ -791,6 +815,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Give 2–3 hours of soft morning sunlight and water only when soil is bone dry to avoid soggy stems.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Crassula ovata',
     spaceTags: ['office-desk', 'beginner-friendly', 'gifting'],
   },
   {
@@ -803,6 +829,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Ideal for bonsai shaping; keep on a sunny balcony or bright sill with gritty fast-draining soil.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Portulacaria afra',
     spaceTags: ['office-desk', 'beginner-friendly', 'gifting'],
   },
   {
@@ -815,6 +843,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Thrives on neglect in a terracotta pot with river sand mix; water once every 10–12 days.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Aloe vera',
     spaceTags: ['beginner-friendly'],
   },
   {
@@ -827,6 +857,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'One of the best true indoor desk succulents for Indian homes; tolerates indirect light and dry air.',
     petFriendly: true,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Haworthiopsis attenuata',
     spaceTags: ['pet-friendly', 'office-desk', 'beginner-friendly', 'gifting'],
   },
   {
@@ -839,6 +871,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Water directly into the soil beneath the rosette and keep in a breezy bright spot during monsoon.',
     petFriendly: true,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Echeveria elegans',
     spaceTags: ['pet-friendly', 'office-desk', 'gifting'],
   },
   {
@@ -851,6 +885,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Handle trailing plump leaves gently; any dropped leaf easily sprouts a new baby plant on dry soil.',
     petFriendly: true,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Sedum morganianum',
     spaceTags: ['pet-friendly'],
   },
   {
@@ -863,6 +899,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Let the top crown receive bright light and water only when the green pearls look slightly matte.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Curio rowleyanus',
   },
   {
     slug: 'string-of-bananas',
@@ -874,6 +912,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Faster and hardier than String of Pearls in warm Indian weather; hang in a bright breezy window.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Curio radicans',
   },
   {
     slug: 'kalanchoe-indoor-flowering',
@@ -885,6 +925,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Deadhead spent flower clusters after winter bloom and water moderately once soil dries out.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Kalanchoe blossfeldiana',
     spaceTags: ['gifting'],
   },
   {
@@ -897,6 +939,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Use tongs or gloves when repotting due to tiny bristles; keep in dry sandy mix with plenty of morning light.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Opuntia microdasys',
     spaceTags: ['office-desk'],
   },
 
@@ -913,6 +957,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Keep roots submerged in 1 inch of filtered/RO water and refresh water every 5–7 days.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Dracaena sanderiana',
     spaceTags: ['low-light', 'office-desk', 'beginner-friendly', 'gifting'],
   },
   {
@@ -925,6 +971,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Place in bright indirect room light away from direct sun and rinse glass bowl weekly to keep water clear.',
     petFriendly: false,
     badge: 'Vastu Favorite',
+    customImage: '',
+    botanicalQuery: 'Lucky bamboo',
     spaceTags: ['low-light', 'office-desk', 'beginner-friendly', 'gifting'],
   },
   {
@@ -937,6 +985,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Use chlorine-free drinking water in a tall vase and add 2 drops of liquid plant food once a month.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Dracaena sanderiana spiral',
     spaceTags: ['low-light', 'office-desk', 'beginner-friendly', 'gifting'],
   },
   {
@@ -949,6 +999,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Rotate the pot a quarter turn every week so the round coin-shaped leaves stay symmetrical.',
     petFriendly: true,
     badge: 'Vastu Favorite',
+    customImage: '',
+    botanicalQuery: 'Pilea peperomioides',
     spaceTags: ['pet-friendly', 'office-desk', 'gifting'],
   },
   {
@@ -961,6 +1013,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Water gently when the top 2 inches feel dry; shallow roots prefer a small snug pot with airy soil.',
     petFriendly: true,
     badge: 'Vastu Favorite',
+    customImage: '',
+    botanicalQuery: 'Peperomia argyreia',
     spaceTags: ['pet-friendly', 'office-desk'],
   },
   {
@@ -973,6 +1027,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Thick glossy leaves store moisture like a succulent; water every 7–10 days for zero fuss on office desks.',
     petFriendly: true,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Peperomia obtusifolia',
     spaceTags: ['pet-friendly', 'low-light', 'office-desk', 'beginner-friendly'],
   },
   {
@@ -985,6 +1041,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Keep in bright indirect light to maintain golden-cream leaf borders without scorching.',
     petFriendly: true,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Peperomia obtusifolia Variegata',
     spaceTags: ['pet-friendly', 'office-desk', 'beginner-friendly'],
   },
   {
@@ -997,6 +1055,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Bottom-water occasionally so the crinkled foliage stays dry and healthy in humid Indian monsoons.',
     petFriendly: true,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Peperomia caperata',
     spaceTags: ['pet-friendly', 'low-light', 'office-desk'],
   },
   {
@@ -1009,6 +1069,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Dramatically wilts if soil dries out but perks right back up within an hour of watering.',
     petFriendly: true,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Fittonia albivenis',
     spaceTags: ['pet-friendly', 'low-light', 'office-desk'],
   },
   {
@@ -1021,6 +1083,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Perfect for shaded study tables and terrariums; mist weekly to keep its pink-veined leaves crisp.',
     petFriendly: true,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Fittonia verschaffeltii',
     spaceTags: ['pet-friendly', 'low-light', 'office-desk', 'gifting'],
   },
 
@@ -1037,6 +1101,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Acclimatized to Indian homes; trim tall tips once a year to encourage dense golden-green side shoots.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Dracaena reflexa',
     spaceTags: ['beginner-friendly'],
   },
   {
@@ -1049,6 +1115,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Allow the upper half of soil to dry before watering; use filtered water if tips turn brown.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Dracaena reflexa var. angustifolia',
     spaceTags: ['beginner-friendly'],
   },
   {
@@ -1061,6 +1129,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Bright filtered balcony or window light brings out dramatic magenta-red leaves year-round.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Cordyline fruticosa',
   },
   {
     slug: 'dracaena-massangeana',
@@ -1072,6 +1142,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Thrives in living room corners; wipe broad striped leaves clean to boost natural air purification.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Dracaena fragrans',
     spaceTags: ['low-light', 'beginner-friendly'],
   },
   {
@@ -1084,6 +1156,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Slow-growing dark emerald foliage ideal for AC offices and low-light hallways with minimal watering.',
     petFriendly: false,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Dracaena fragrans Compacta',
     spaceTags: ['low-light', 'office-desk', 'beginner-friendly'],
   },
   {
@@ -1096,6 +1170,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Compact pet-safe indoor palm that prefers gentle shade and evenly moist, well-drained soil.',
     petFriendly: true,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Chamaedorea elegans',
     spaceTags: ['pet-friendly', 'low-light', 'office-desk', 'beginner-friendly'],
   },
   {
@@ -1108,6 +1184,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Natural indoor humidifier; keep out of midday sun and feed organic vermicompost every 6 weeks.',
     petFriendly: true,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Chamaedorea seifrizii',
     spaceTags: ['pet-friendly', 'low-light'],
   },
   {
@@ -1120,6 +1198,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Hardy luxury indoor palm that resists pests and thrives in shaded Indian living rooms for decades.',
     petFriendly: true,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Rhapis excelsa',
     spaceTags: ['pet-friendly', 'low-light', 'gifting'],
   },
   {
@@ -1132,6 +1212,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Give bright indirect light for deep chocolate-burgundy leaves and water only when top 2 inches dry.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Ficus elastica',
     spaceTags: ['beginner-friendly', 'gifting'],
   },
   {
@@ -1144,6 +1226,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Needs bright window light to preserve creamy pink-and-white variegation without leaf drop.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Ficus elastica Tineke',
     spaceTags: ['gifting'],
   },
 
@@ -1160,6 +1244,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Pick one bright spot near a window and avoid moving it often; water thoroughly once topsoil dries.',
     petFriendly: false,
     badge: 'Air Purifier',
+    customImage: '',
+    botanicalQuery: 'Ficus lyrata',
   },
   {
     slug: 'ficus-bonsai-microcarpa',
@@ -1171,6 +1257,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Keep in bright filtered light and trim new shoots to maintain its sculptural miniature canopy.',
     petFriendly: false,
     badge: 'Vastu Favorite',
+    customImage: '',
+    botanicalQuery: 'Ficus microcarpa',
     spaceTags: ['office-desk', 'gifting'],
   },
   {
@@ -1183,6 +1271,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Keep watering schedule consistent; mist foliage in dry summer months for lush glossy leaves.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Ficus benjamina',
   },
   {
     slug: 'calathea-makoyana-peacock',
@@ -1194,6 +1284,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Use rainwater or RO water to prevent crisp edges; thrives naturally in humid Assam rooms.',
     petFriendly: true,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Goeppertia makoyana',
     spaceTags: ['pet-friendly', 'low-light'],
   },
   {
@@ -1206,6 +1298,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Protect broad striped leaves from direct sun and dry AC blasts; keep soil lightly moist with filtered water.',
     petFriendly: true,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Goeppertia orbifolia',
     spaceTags: ['pet-friendly', 'low-light'],
   },
   {
@@ -1218,6 +1312,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Leaves fold upward every evening in prayer motion; group with other plants to maintain cozy humidity.',
     petFriendly: true,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Goeppertia veitchiana',
     spaceTags: ['pet-friendly', 'low-light'],
   },
   {
@@ -1230,6 +1326,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'One of the hardiest Calatheas for beginners; enjoys shaded indoor corners and soft filtered water.',
     petFriendly: true,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Goeppertia insignis',
     spaceTags: ['pet-friendly', 'low-light', 'beginner-friendly'],
   },
   {
@@ -1242,6 +1340,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Keep potting mix evenly damp like a wrung-out sponge and mist lightly in dry winter afternoons.',
     petFriendly: true,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Maranta leuconeura',
     spaceTags: ['pet-friendly', 'low-light'],
   },
   {
@@ -1254,6 +1354,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Brightens dim corners with creamy central leaves; keep out of reach of children and pets as sap is irritating.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Dieffenbachia seguine',
     spaceTags: ['low-light', 'beginner-friendly'],
   },
   {
@@ -1266,6 +1368,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Velvety speckled foliage loves warm indoor shade; water once the top 2 inches of soil dry out.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Dieffenbachia Reflector',
   },
 
   // =========================================================================
@@ -1281,6 +1385,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Loves humid shaded balconies and bathrooms; keep soil consistently moist and mist fronds in summer.',
     petFriendly: true,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Nephrolepis exaltata',
     spaceTags: ['pet-friendly', 'beginner-friendly'],
   },
   {
@@ -1293,6 +1399,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Never let the root ball dry out completely; place on a pebble water tray for lush delicate fronds.',
     petFriendly: true,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Adiantum raddianum',
     spaceTags: ['pet-friendly', 'low-light'],
   },
   {
@@ -1305,6 +1413,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Very hardy in Indian heat thanks to moisture-storing tubers; trims neatly for hanging baskets or pots.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Asparagus densiflorus',
     spaceTags: ['beginner-friendly'],
   },
   {
@@ -1317,6 +1427,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Water into the soil around the edges—avoid pouring water into the central crown to prevent rot.',
     petFriendly: true,
     badge: 'Low Light',
+    customImage: '',
+    botanicalQuery: 'Asplenium nidus',
     spaceTags: ['pet-friendly', 'low-light'],
   },
   {
@@ -1329,6 +1441,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Keep in a cool airy room away from hot afternoon sun and rinse leaves occasionally to prevent mites.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Hedera helix',
   },
   {
     slug: 'string-of-hearts',
@@ -1340,6 +1454,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Semi-succulent trailing vine; water sparingly only when the soil dries completely.',
     petFriendly: true,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Ceropegia woodii',
     spaceTags: ['pet-friendly', 'gifting'],
   },
   {
@@ -1352,6 +1468,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Fastest cascading hanging plant for Indian balconies; pinch stems and tuck into soil for instant lushness.',
     petFriendly: true,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Callisia repens',
     spaceTags: ['pet-friendly', 'beginner-friendly'],
   },
   {
@@ -1364,6 +1482,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Nearly indestructible in Assam climate; more morning sunlight creates deeper royal-purple foliage.',
     petFriendly: false,
     badge: 'Under ₹99',
+    customImage: '',
+    botanicalQuery: 'Tradescantia pallida',
     spaceTags: ['beginner-friendly'],
   },
   {
@@ -1376,6 +1496,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Water at soil level keeping metallic leaves dry, and place in bright shade with gentle airflow.',
     petFriendly: false,
     badge: 'Rare',
+    customImage: '',
+    botanicalQuery: 'Begonia rex',
   },
   {
     slug: 'anthurium-indoor-flowering',
@@ -1387,6 +1509,8 @@ const INDOOR_PLANT_SEEDS: IndoorPlantSeed[] = [
     careTip: 'Thrives in Assam humidity in a chunky cocopeat-charcoal mix; blooms continuously in bright filtered light.',
     petFriendly: false,
     badge: 'Vastu Favorite',
+    customImage: '',
+    botanicalQuery: 'Anthurium andraeanum',
     spaceTags: ['gifting'],
   },
 ];

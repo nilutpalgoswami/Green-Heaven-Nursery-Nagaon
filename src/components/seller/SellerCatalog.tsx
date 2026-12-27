@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { useNursery } from '../../context/NurseryContext';
 import { CareLevel, Product, ProductCategory } from '../../types/nursery';
 import { uploadProductImage } from '../../lib/firebase';
+import { PlantImage } from '../PlantImage';
 import {
   AlertCircle,
   Camera,
@@ -520,10 +521,13 @@ export const SellerCatalog: React.FC = () => {
             >
               <div className="flex items-start gap-3">
                 <div className="relative shrink-0">
-                  <img
-                    src={plant.image}
-                    alt={plant.name}
-                    className="w-16 h-16 rounded-xl object-cover border border-stone-200"
+                  <PlantImage
+                    plant={plant}
+                    compact
+                    hoverZoom={false}
+                    enableAdminSwap={false}
+                    wrapperClassName="relative w-16 h-16 rounded-xl overflow-hidden border border-stone-200"
+                    className="w-full h-full object-cover"
                   />
                   <button
                     type="button"
@@ -671,10 +675,13 @@ export const SellerCatalog: React.FC = () => {
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
                         <div className="relative group shrink-0">
-                          <img
-                            src={plant.image}
-                            alt={plant.name}
-                            className="w-14 h-14 rounded-xl object-cover border border-stone-200"
+                          <PlantImage
+                            plant={plant}
+                            compact
+                            hoverZoom={false}
+                            enableAdminSwap={false}
+                            wrapperClassName="relative w-14 h-14 rounded-xl overflow-hidden border border-stone-200"
+                            className="w-full h-full object-cover"
                           />
                           <button
                             type="button"

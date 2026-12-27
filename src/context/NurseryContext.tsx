@@ -14,6 +14,7 @@ import {
 } from '../types/nursery';
 import { CORE_NURSERY_PRODUCTS, INITIAL_PRODUCTS, INITIAL_ORDERS } from '../data/initialCatalog';
 import { INDOOR_PLANTS_CATALOG } from '../data/plants';
+import { getResolvedPlantImageUrl } from '../components/PlantImage';
 import { navigate, useRoute } from '../lib/router';
 import {
   COURIER_FEE,
@@ -225,16 +226,16 @@ function normalizeProductFromDoc(raw: Record<string, unknown>, docId: string): P
       ) as string[])
     : typeof raw.image === 'string' && raw.image && !raw.image.startsWith('/images/plants/')
     ? [raw.image]
-    : base?.image
-    ? [base.image]
+    : base?.customImage
+    ? [base.customImage]
     : [];
 
-  const imagesArr = rawImages.length > 0 ? rawImages : base?.image ? [base.image] : [];
+  const imagesArr = rawImages.length > 0 ? rawImages : base?.customImage ? [base.customImage] : [];
 
   const primaryImg =
     typeof raw.image === 'string' && raw.image && !raw.image.startsWith('/images/plants/')
       ? raw.image
-      : imagesArr[0] || base?.image || '/images/monstera.jpg';
+      : imagesArr[0] || base?.customImage || '';
 
   const stockNum = typeof raw.stock === 'number' ? raw.stock : base?.stock ?? 0;
   const isAvailableBool =
@@ -252,7 +253,9 @@ function normalizeProductFromDoc(raw: Record<string, unknown>, docId: string): P
         : undefined,
     stock: isAvailableBool ? stockNum : 0,
     image: primaryImg,
-    images: imagesArr.length > 0 ? imagesArr : [primaryImg],
+    customImage: primaryImg || base?.customImage || '',
+    botanicalQuery: base?.botanicalQuery,
+    images: imagesArr,
     description:
       typeof raw.description === 'string' ? raw.description : base?.description ?? '',
     careLevel: (raw.careLevel as Product['careLevel']) || base?.careLevel || 'Easy',
@@ -557,7 +560,12 @@ const now = () => new Date().toISOString();
 
 const NormalizedInitialProducts: Product[] = INITIAL_PRODUCTS.map((p) => ({
   ...p,
-  images: p.images && p.images.length > 0 ? p.images : [p.image],
+  images:
+    p.images && p.images.length > 0
+      ? p.images
+      : p.customImage || p.image
+      ? [p.customImage || p.image]
+      : [],
   isAvailable: p.stock > 0,
   isFeatured: Boolean(p.isBestseller || p.isSeasonal),
   status: 'published',
@@ -1322,7 +1330,7 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         name: p.name,
         quantity: l.quantity,
         price: p.price,
-        image: p.image,
+        image: getResolvedPlantImageUrl(p) || '/images/indoor_plants.jpg',
       });
     }
     const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);

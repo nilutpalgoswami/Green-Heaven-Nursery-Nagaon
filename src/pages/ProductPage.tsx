@@ -22,6 +22,7 @@ import {
 } from '../components/shop/Bits';
 import { checkPincode, discountPct, estimateDelivery, inr } from '../lib/format';
 import { FREE_DELIVERY_ABOVE, MAX_QTY_PER_ITEM, STORE_CONFIG } from '../config/storeConfig';
+import { PlantImage } from '../components/PlantImage';
 
 export const ProductPage: React.FC<{ id: string }> = ({ id }) => {
   const {
@@ -64,9 +65,8 @@ export const ProductPage: React.FC<{ id: string }> = ({ id }) => {
     );
   }
 
-  const gallery =
-    p.images && p.images.length > 0 ? p.images : [p.image];
-  const activeImage = gallery[selectedImgIdx] || p.image;
+  const gallery = (p.images ?? []).filter((x) => Boolean(x && x.trim()));
+  const activeImage = gallery[selectedImgIdx] || '';
 
   const cap = Math.min(p.stock, MAX_QTY_PER_ITEM);
   const q = Math.min(qty, Math.max(cap, 1));
@@ -126,11 +126,20 @@ export const ProductPage: React.FC<{ id: string }> = ({ id }) => {
         {/* Left: Product Gallery */}
         <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-3">
           <div className="relative aspect-[4/3] rounded-[12px] overflow-hidden bg-[#F2F5F3] border border-[#E4E8E5]">
-            <BotanicalImage
-              src={activeImage}
-              alt={p.name}
-              className="w-full h-full object-cover"
-            />
+            {selectedImgIdx > 0 && activeImage ? (
+              <BotanicalImage
+                src={activeImage}
+                alt={p.name}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <PlantImage
+                plant={p}
+                hoverZoom={false}
+                wrapperClassName="relative w-full h-full overflow-hidden"
+                className="w-full h-full object-cover"
+              />
+            )}
             {p.badge && (
               <span className="absolute top-3 left-3 text-xs font-semibold bg-white/95 text-[#181C18] px-3 py-1 rounded-full border border-[#E4E8E5]">
                 {p.badge}

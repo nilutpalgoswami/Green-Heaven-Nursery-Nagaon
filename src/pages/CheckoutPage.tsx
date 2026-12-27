@@ -21,7 +21,7 @@ import {
   STORE_CONFIG,
 } from '../config/storeConfig';
 import { PriceBox } from './CartPage';
-import { BotanicalImage } from '../components/shop/Bits';
+import { PlantImage } from '../components/PlantImage';
 import {
   createServerRazorpayOrder,
   launchRazorpayMagicCheckout,
@@ -761,10 +761,13 @@ export const CheckoutPage: React.FC = () => {
           <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
             {cart.map(({ product: p, quantity }) => (
               <div key={p.id} className="flex gap-3 text-sm items-center">
-                <BotanicalImage
-                  src={p.image}
-                  alt={p.name}
-                  className="w-11 h-11 rounded-[6px] object-cover border border-[#E4E8E5] shrink-0"
+                <PlantImage
+                  plant={p}
+                  compact
+                  hoverZoom={false}
+                  enableAdminSwap={false}
+                  wrapperClassName="relative w-11 h-11 rounded-[6px] overflow-hidden border border-[#E4E8E5] shrink-0"
+                  className="w-full h-full object-cover"
                 />
                 <span className="flex-1 text-xs font-medium text-[#181C18] line-clamp-2">
                   {p.name} × {quantity}

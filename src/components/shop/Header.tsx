@@ -18,7 +18,7 @@ import { Link, navigate } from '../../lib/router';
 import { ALL_CATEGORIES } from '../../types/nursery';
 import { STORE_CONFIG } from '../../config/storeConfig';
 import { inr } from '../../lib/format';
-import { BotanicalImage } from './Bits';
+import { PlantImage } from '../PlantImage';
 
 export const Header: React.FC = () => {
   const {
@@ -362,10 +362,13 @@ export const Header: React.FC = () => {
                                 activeIndex === idx ? 'bg-[#E8F5E9]' : 'hover:bg-[#F4F9F4]'
                               }`}
                             >
-                              <BotanicalImage
-                                src={p.image}
-                                alt={p.name}
-                                className="w-10 h-10 rounded-[6px] object-cover shrink-0 border border-[#E4E8E5]"
+                              <PlantImage
+                                plant={p}
+                                compact
+                                hoverZoom={false}
+                                enableAdminSwap={false}
+                                wrapperClassName="relative w-10 h-10 rounded-[6px] overflow-hidden shrink-0 border border-[#E4E8E5]"
+                                className="w-full h-full object-cover"
                               />
                               <div className="flex-1 min-w-0">
                                 <div className="text-xs font-semibold text-[#0F4229] truncate">
