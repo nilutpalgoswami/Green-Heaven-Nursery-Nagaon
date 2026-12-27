@@ -8,6 +8,7 @@ import {
   Droplets,
   Eye,
   Flower2,
+  MapPin,
   ExternalLink as LinkIcon,
   Phone,
   Plus,
