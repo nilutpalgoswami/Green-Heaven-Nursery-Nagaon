@@ -474,10 +474,29 @@ export async function createRazorpayOrderHandler(body) {
   }
 
   try {
+    // Magic Checkout requires item-level data and the subtotal in paise.
+    // The Razorpay order amount also includes the separately disclosed delivery fee.
+    const lineItemsTotalInPaise = Math.round(subtotal * 100);
+    const shippingFeeInPaise = Math.round(deliveryFee * 100);
+    const magicLineItems = verifiedItems.map((item) => ({
+      type: 'e-commerce',
+      sku: String(item.productId).slice(0, 40),
+      variant_id: String(item.productId).slice(0, 40),
+      price: Math.round(item.price * 100),
+      offer_price: Math.round(item.price * 100),
+      tax_amount: 0,
+      quantity: item.quantity,
+      name: String(item.name).slice(0, 255),
+      description: String(item.name).slice(0, 255),
+    }));
+
     const rzpOrder = await razorpayInstance.client.orders.create({
       amount: amountInPaise,
       currency: 'INR',
       receipt: orderId.slice(0, 40),
+      line_items_total: lineItemsTotalInPaise,
+      line_items: magicLineItems,
+      ...(shippingFeeInPaise > 0 ? { shipping_fee: shippingFeeInPaise } : {}),
       notes: {
         nurseryOrderId: orderId.slice(0, 40),
         deliveryType: String(deliveryType).slice(0, 60),
@@ -567,13 +586,19 @@ export async function verifyRazorpayPaymentHandler(body) {
   const rzpSignature =
     typeof body.razorpay_signature === 'string' ? body.razorpay_signature.trim() : '';
 
-  if (!rzpOrderId || !rzpPaymentId || !rzpSignature) {
+  if (
+    !orderId ||
+    !/^[a-zA-Z0-9_-]{3,64}$/.test(orderId) ||
+    !rzpOrderId ||
+    !rzpPaymentId ||
+    !rzpSignature
+  ) {
     return {
       status: 400,
       payload: {
         ok: false,
         verified: false,
-        error: 'Missing razorpay_order_id, razorpay_payment_id, or razorpay_signature.',
+        error: 'A valid orderId and all Razorpay payment verification fields are required.',
       },
     };
   }
@@ -656,40 +681,56 @@ export async function verifyRazorpayPaymentHandler(body) {
 
   // 3. Server-to-Server verification with Razorpay API to confirm payment status and order match
   try {
-    const payment = await razorpayInstance.client.payments.fetch(rzpPaymentId);
+    // Verify the order identity against Razorpay's own persisted order record.
+    // This also works when Vercel routes verification to a different serverless instance.
+    const [payment, razorpayOrder] = await Promise.all([
+      razorpayInstance.client.payments.fetch(rzpPaymentId),
+      razorpayInstance.client.orders.fetch(rzpOrderId),
+    ]);
 
-    if (payment.order_id !== rzpOrderId) {
+    const receiptMatches = String(razorpayOrder.receipt || '') === orderId;
+    const noteOrderId = String(razorpayOrder.notes?.nurseryOrderId || '');
+    if (
+      payment.order_id !== rzpOrderId ||
+      (!receiptMatches && noteOrderId !== orderId)
+    ) {
       return {
         status: 400,
         payload: {
           ok: false,
           verified: false,
           paymentStatus: 'FAILED',
-          error: 'Payment order ID does not match the created Razorpay order.',
+          error: 'Payment does not belong to this Green Heaven Nursery order.',
         },
       };
     }
 
-    if (existingRecord && Number(payment.amount) !== existingRecord.amountInPaise) {
+    if (
+      Number(payment.amount) !== Number(razorpayOrder.amount) ||
+      String(razorpayOrder.currency || '').toUpperCase() !== 'INR' ||
+      (existingRecord && Number(payment.amount) !== existingRecord.amountInPaise)
+    ) {
       return {
         status: 400,
         payload: {
           ok: false,
           verified: false,
           paymentStatus: 'FAILED',
-          error: 'Paid amount does not match the server-calculated order total.',
+          error: 'Paid amount or currency does not match the Razorpay order total.',
         },
       };
     }
 
-    if (payment.status !== 'captured' && payment.status !== 'authorized') {
+    // Only captured payments are fulfilled. An authorised-but-uncaptured payment
+    // must not be treated as a completed sale.
+    if (payment.status !== 'captured') {
       return {
-        status: 400,
+        status: 409,
         payload: {
           ok: false,
           verified: false,
-          paymentStatus: 'FAILED',
-          error: `Payment status from Razorpay is "${payment.status}". Only captured or authorized payments are accepted.`,
+          paymentStatus: 'PENDING',
+          error: `Payment is currently "${payment.status}". The order will be confirmed only after Razorpay captures the payment.`,
         },
       };
     }

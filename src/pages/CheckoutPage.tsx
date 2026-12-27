@@ -28,7 +28,7 @@ import {
 } from '../lib/razorpayClient';
 
 const field =
-  'w-full border border-[#E4E8E5] rounded-[8px] px-3 py-2.5 text-base sm:text-sm bg-white text-[#181C18] focus:border-[#1B4332] focus:outline-none';
+  'w-full border border-[#E1E7DE] rounded-xl px-4 py-3 text-base sm:text-sm bg-white text-[#173D2B] shadow-sm focus:border-[#668A65] focus:ring-2 focus:ring-[#668A65]/15 focus:outline-none transition';
 
 const Err: React.FC<{ msg?: string }> = ({ msg }) =>
   msg ? (
@@ -43,14 +43,14 @@ const Section: React.FC<{ n: number; title: string; children: React.ReactNode }>
   title,
   children,
 }) => (
-  <section className="bg-white rounded-[12px] border border-[#E4E8E5] overflow-hidden">
-    <div className="px-4 sm:px-5 py-3.5 bg-[#F2F5F3] border-b border-[#E4E8E5] flex items-center gap-3">
-      <span className="w-6 h-6 rounded-full bg-[#1B4332] text-white text-xs font-bold flex items-center justify-center tabular-nums shrink-0">
+  <section className="bg-white rounded-2xl border border-[#E5EAE2] overflow-hidden shadow-[0_8px_28px_rgba(27,57,38,0.055)]">
+    <div className="px-4 sm:px-5 py-4 bg-[#F6F7F1] border-b border-[#E8ECE5] flex items-center gap-3">
+      <span className="w-7 h-7 rounded-full bg-[#214F36] text-white text-xs font-bold flex items-center justify-center tabular-nums shrink-0 shadow-sm">
         {n}
       </span>
       <h2 className="font-sans font-bold text-sm sm:text-base text-[#181C18]">{title}</h2>
     </div>
-    <div className="p-4 sm:p-5 space-y-4">{children}</div>
+    <div className="p-4 sm:p-6 space-y-4">{children}</div>
   </section>
 );
 
@@ -64,7 +64,7 @@ const Radio: React.FC<{
   disabled?: boolean;
 }> = ({ name, checked, onChange, title, sub, right, disabled }) => (
   <label
-    className={`flex items-start sm:items-center gap-3 p-3.5 rounded-[8px] border transition-colors ${
+    className={`flex items-start sm:items-center gap-3 p-4 rounded-xl border transition-all ${
       disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
     } ${
       checked
@@ -348,6 +348,7 @@ export const CheckoutPage: React.FC = () => {
     setIsProcessingPayment(true);
     setPaymentStageText('Creating secure order & validating prices on server...');
 
+    try {
     // 1. Create or reuse pending order (prevents duplicate orders on retry)
     let currentOrderId = activeOrderId;
     if (!currentOrderId) {
@@ -493,10 +494,18 @@ export const CheckoutPage: React.FC = () => {
         launchResult.error || 'Could not launch Razorpay Magic Checkout window.'
       );
     }
+    } catch (err) {
+      console.error('[Checkout] Payment flow error:', err);
+      setIsProcessingPayment(false);
+      setPaymentStageText('');
+      setPaymentErrorBanner(
+        'We could not complete the checkout setup. Your order has not been confirmed as paid. Please check your order status before retrying.'
+      );
+    }
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-28 lg:pb-8 grid lg:grid-cols-3 gap-5 sm:gap-6 items-start">
+    <div className="min-h-screen bg-[#F5F6F0]"><div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-9 pb-32 lg:pb-10 grid lg:grid-cols-3 gap-5 sm:gap-7 items-start">
       <div className="lg:col-span-2 space-y-4 sm:space-y-5">
         <div className="flex items-center justify-between">
           <h1 className="text-xl sm:text-2xl font-bold text-[#181C18]">Secure Nursery Checkout</h1>
@@ -745,7 +754,7 @@ export const CheckoutPage: React.FC = () => {
 
       {/* Right Column: Order Summary */}
       <aside className="space-y-4 lg:sticky lg:top-24">
-        <div className="bg-white rounded-[12px] border border-[#E4E8E5] p-4 sm:p-5 space-y-3">
+        <div className="bg-white rounded-2xl border border-[#E5EAE2] p-4 sm:p-6 space-y-4 shadow-[0_10px_32px_rgba(27,57,38,0.07)]">
           <h2 className="font-sans text-sm font-bold text-[#181C18] pb-2 border-b border-[#E4E8E5]">
             Order Summary ({cart.reduce((s, c) => s + c.quantity, 0)} items)
           </h2>
@@ -789,7 +798,7 @@ export const CheckoutPage: React.FC = () => {
           type="button"
           onClick={() => void handleRazorpayCheckout()}
           disabled={isProcessingPayment}
-          className="hidden lg:flex w-full bg-[#348E38] hover:bg-[#2A742E] active:bg-[#0F4229] disabled:opacity-60 text-white font-semibold py-3.5 px-5 rounded-[8px] text-sm transition-colors items-center justify-center gap-2 tabular-nums"
+          className="hidden lg:flex w-full bg-[#214F36] hover:bg-[#173D2B] active:bg-[#102D1F] disabled:opacity-60 text-white font-semibold py-4 px-5 rounded-full text-sm transition-all hover:-translate-y-0.5 shadow-[0_10px_24px_rgba(33,79,54,0.18)] items-center justify-center gap-2 tabular-nums"
         >
           {isProcessingPayment ? (
             <>
@@ -814,7 +823,7 @@ export const CheckoutPage: React.FC = () => {
       </aside>
 
       {/* Mobile Sticky Bottom Place Order Bar */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E4E8E5] px-4 py-3 shadow-lg flex items-center justify-between gap-3">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xl border-t border-[#E5EAE2] px-4 py-3.5 shadow-[0_-8px_30px_rgba(27,57,38,0.09)] flex items-center justify-between gap-3">
         <div>
           <div className="text-[11px] text-[#525B54] font-medium">Total Payable (Razorpay)</div>
           <div className="text-lg font-bold text-[#181C18] tabular-nums">{inr(total)}</div>
@@ -823,7 +832,7 @@ export const CheckoutPage: React.FC = () => {
           type="button"
           onClick={() => void handleRazorpayCheckout()}
           disabled={isProcessingPayment}
-          className="flex-1 max-w-[250px] bg-[#348E38] active:bg-[#0F4229] disabled:opacity-60 text-white font-semibold py-3 px-4 rounded-[8px] text-sm flex items-center justify-center gap-2 tabular-nums"
+          className="flex-1 max-w-[250px] bg-[#214F36] active:bg-[#102D1F] disabled:opacity-60 text-white font-semibold py-3.5 px-4 rounded-full text-sm shadow-md flex items-center justify-center gap-2 tabular-nums"
         >
           {isProcessingPayment ? (
             <>
@@ -838,6 +847,6 @@ export const CheckoutPage: React.FC = () => {
           )}
         </button>
       </div>
-    </div>
+    </div></div>
   );
 };
