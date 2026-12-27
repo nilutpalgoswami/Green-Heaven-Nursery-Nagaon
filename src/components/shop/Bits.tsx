@@ -125,7 +125,7 @@ export const ProductCard: React.FC<{ product: Product }> = ({ product: p }) => {
         )}
       </div>
 
-      <div className="p-3.5 sm:p-4.5 flex flex-col gap-2 flex-1">
+      <div className="p-3.5 sm:p-4 flex flex-col gap-2 flex-1">
         <div className="flex items-center gap-1 text-[11px] sm:text-xs text-[#525B54]">
           <span className="truncate">{p.subCategory || p.category}</span>
           <span aria-hidden="true" className="hidden sm:inline">·</span>
