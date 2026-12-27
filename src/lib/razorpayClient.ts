@@ -22,6 +22,8 @@ export interface RazorpayFailurePayload {
 
 interface RazorpayCheckoutOptions {
   key: string;
+  one_click_checkout: boolean;
+  show_coupons?: boolean;
   amount: number;
   currency: string;
   name: string;
@@ -274,6 +276,8 @@ export async function launchRazorpayMagicCheckout(
 
   const rzp = new window.Razorpay({
     key: params.keyId,
+    one_click_checkout: true,
+    show_coupons: false,
     amount: params.amountInPaise,
     currency: params.currency || 'INR',
     name: 'Green Heaven Nursery',
