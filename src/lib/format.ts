@@ -18,7 +18,7 @@ export type Serviceability =
   | { ok: true; kind: 'local' | 'courier'; label: string; eta: string }
   | { ok: false; label: string };
 
-/** Nagaon PINs start 7820xx; rest of Assam starts 78; All-India serviceable via live-plant courier. */
+/** Nagaon PINs start 7820xx; other Indian PINs are routed to India Post for manual booking confirmation. */
 export const checkPincode = (pin: string): Serviceability => {
   const p = pin.trim();
   if (!isValidPincode(p)) return { ok: false, label: 'Enter a valid 6-digit Indian PIN code' };
@@ -34,15 +34,15 @@ export const checkPincode = (pin: string): Serviceability => {
     return {
       ok: true,
       kind: 'courier',
-      label: 'Assam regional breathable-pack courier',
-      eta: 'Estimated delivery in 2–4 days',
+      label: 'India Post Parcel (Assam)',
+      eta: 'Booking and delivery timing confirmed after India Post acceptance',
     };
   }
   return {
     ok: true,
     kind: 'courier',
-    label: 'All-India live-plant safe courier service',
-    eta: 'Estimated delivery in 4–7 days',
+    label: 'India Post Parcel (All India)',
+    eta: 'Booking and delivery timing confirmed after India Post acceptance',
   };
 };
 

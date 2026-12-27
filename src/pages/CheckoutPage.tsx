@@ -24,7 +24,7 @@ import { PriceBox } from './CartPage';
 import { BotanicalImage } from '../components/shop/Bits';
 import {
   createServerRazorpayOrder,
-  launchRazorpayStandardCheckout,
+  launchRazorpayMagicCheckout,
 } from '../lib/razorpayClient';
 
 const field =
@@ -311,7 +311,7 @@ export const CheckoutPage: React.FC = () => {
         !pin.startsWith('7820')
       ) {
         e.pin =
-          'Nagaon Local Delivery is for Nagaon PIN codes (7820xx). Select All-India / Assam Courier for your PIN.';
+          'Nagaon Local Delivery is for Nagaon PIN codes (7820xx). Select India Post Parcel for delivery outside Nagaon.';
       }
       if (addr.trim().length < 6)
         e.addr = 'Enter your complete delivery address (house, street, area)';
@@ -420,10 +420,10 @@ export const CheckoutPage: React.FC = () => {
       )})`,
     });
 
-    setPaymentStageText('Opening Razorpay Standard Checkout...');
+    setPaymentStageText('Opening Razorpay Magic Checkout...');
 
-    // 3. Open Razorpay Standard Checkout modal
-    const launchResult = await launchRazorpayStandardCheckout({
+    // 3. Open Razorpay Magic Checkout modal
+    const launchResult = await launchRazorpayMagicCheckout({
       keyId: serverOrder.keyId,
       razorpayOrderId: serverOrder.razorpayOrderId,
       amountInPaise: serverOrder.amount,
@@ -599,10 +599,10 @@ export const CheckoutPage: React.FC = () => {
                 />
                 <Radio
                   name="delivery_method"
-                  checked={delivery === 'Express Courier (Assam)'}
-                  onChange={() => pickDelivery('Express Courier (Assam)')}
-                  title="Assam & All-India Live-Plant Safe Courier"
-                  sub="Breathable packaging across Assam & All India · 3–7 days"
+                  checked={delivery === 'India Post Parcel (All India)'}
+                  onChange={() => pickDelivery('India Post Parcel (All India)')}
+                  title="India Post Parcel (All India)"
+                  sub="₹80 flat shipping estimate. Final India Post booking, postage and live-plant acceptance must be confirmed before dispatch."
                   right={inr(COURIER_FEE)}
                 />
               </>
@@ -639,7 +639,7 @@ export const CheckoutPage: React.FC = () => {
                       !nextPin.startsWith('7820') &&
                       delivery === 'Local Delivery (Nagaon)'
                     ) {
-                      pickDelivery('Express Courier (Assam)');
+                      pickDelivery('India Post Parcel (All India)');
                     }
                   }}
                   inputMode="numeric"
@@ -708,14 +708,14 @@ export const CheckoutPage: React.FC = () => {
           </div>
         </Section>
 
-        {/* Step 3: Payment Method (Razorpay Standard Checkout Only) */}
+        {/* Step 3: Payment Method (Razorpay Magic Checkout Only) */}
         <Section n={3} title="Payment Method (Razorpay Secure Checkout)">
           <div className="p-4 rounded-[10px] border border-[#1B4332] bg-[#E8F1EC]/70 flex items-start gap-3">
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-bold text-sm text-[#0F4229] flex items-center gap-1.5">
                   <CreditCard className="w-4 h-4 text-[#1B4332]" />
-                  <span>Razorpay Standard Checkout (Instant Auto-Verification)</span>
+                  <span>Razorpay Magic Checkout (Instant Auto-Verification)</span>
                 </span>
                 <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#1B4332] text-white">
                   100% Secure Prepaid

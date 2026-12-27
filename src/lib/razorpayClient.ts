@@ -28,6 +28,8 @@ interface RazorpayCheckoutOptions {
   description: string;
   image?: string;
   order_id: string;
+  one_click_checkout?: boolean;
+  show_coupons?: boolean;
   handler: (response: RazorpaySuccessPayload) => void;
   prefill?: {
     name?: string;
@@ -59,7 +61,7 @@ declare global {
 let scriptLoadingPromise: Promise<boolean> | null = null;
 
 /**
- * Dynamically loads the official Razorpay Standard Checkout script (`https://checkout.razorpay.com/v1/checkout.js`).
+ * Dynamically loads the official Razorpay Magic Checkout script (`https://checkout.razorpay.com/v1/magic-checkout.js`).
  */
 export function loadRazorpayCheckoutScript(): Promise<boolean> {
   if (typeof window !== 'undefined' && window.Razorpay) {
@@ -71,7 +73,7 @@ export function loadRazorpayCheckoutScript(): Promise<boolean> {
 
   scriptLoadingPromise = new Promise((resolve) => {
     const existing = document.querySelector<HTMLScriptElement>(
-      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+      'script[src="https://checkout.razorpay.com/v1/magic-checkout.js"]'
     );
     if (existing) {
       existing.addEventListener('load', () => resolve(Boolean(window.Razorpay)));
@@ -83,7 +85,7 @@ export function loadRazorpayCheckoutScript(): Promise<boolean> {
     }
 
     const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.src = 'https://checkout.razorpay.com/v1/magic-checkout.js';
     script.async = true;
     script.onload = () => resolve(Boolean(window.Razorpay));
     script.onerror = () => {
@@ -261,7 +263,7 @@ export interface LaunchRazorpayStandardCheckoutParams {
   onDismissed: () => void;
 }
 
-export async function launchRazorpayStandardCheckout(
+export async function launchRazorpayMagicCheckout(
   params: LaunchRazorpayStandardCheckoutParams
 ): Promise<{ launched: boolean; error?: string }> {
   const loaded = await loadRazorpayCheckoutScript();
@@ -269,7 +271,7 @@ export async function launchRazorpayStandardCheckout(
     return {
       launched: false,
       error:
-        'Could not load Razorpay Standard Checkout script. Please check your internet connection or disable ad-blockers.',
+        'Could not load Razorpay Magic Checkout script. Please check your internet connection or disable ad-blockers.',
     };
   }
 
@@ -282,6 +284,8 @@ export async function launchRazorpayStandardCheckout(
     name: 'Green Heaven Nursery',
     description: params.description,
     order_id: params.razorpayOrderId,
+    one_click_checkout: true,
+    show_coupons: false,
     prefill: {
       name: params.customerName,
       contact: `+91${params.customerPhone.replace(/\D/g, '').slice(-10)}`,
