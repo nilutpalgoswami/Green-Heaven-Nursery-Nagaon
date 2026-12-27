@@ -12,7 +12,7 @@ export const SellerGate: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!code.trim()) {
-      setErrMsg('Please enter your authorized seller passcode.');
+      setErrMsg('Please enter your owner access passcode.');
       return;
     }
     setErrMsg('');
@@ -34,9 +34,9 @@ export const SellerGate: React.FC = () => {
           <div className="w-12 h-12 rounded-full bg-[#E8F5E9] text-[#348E38] flex items-center justify-center mx-auto">
             <Lock className="w-6 h-6" />
           </div>
-          <h1 className="font-bold text-2xl text-[#0F4229]">Green Heaven Seller Hub</h1>
+          <h1 className="font-bold text-2xl text-[#0F4229]">Green Heaven Owner Access</h1>
           <p className="text-sm text-[#525368]">
-            Protected seller access. Enter your authorized passcode and verify with your Google account to manage the live cloud product catalogue and orders.
+            Private owner access. Enter your authorized passcode and verify with your Google account to manage the live plant catalogue, inventory and customer orders.
           </p>
         </div>
 
@@ -64,7 +64,7 @@ export const SellerGate: React.FC = () => {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="pc" className="block text-xs font-semibold text-[#0F4229] mb-1.5">
-              Authorized Seller Passcode *
+              Owner Access Passcode *
             </label>
             <input
               id="pc"
@@ -76,7 +76,7 @@ export const SellerGate: React.FC = () => {
                 setErrMsg('');
               }}
               className="w-full border border-[#E4E8E5] rounded-[8px] px-3.5 py-2.5 text-base sm:text-sm text-[#0F4229] focus:outline-none focus:border-[#348E38]"
-              placeholder="Enter seller passcode"
+              placeholder="Enter owner access passcode"
             />
             {errMsg && (
               <p role="alert" className="text-xs text-[#C93B2B] font-medium mt-1.5">
