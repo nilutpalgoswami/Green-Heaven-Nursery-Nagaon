@@ -44,7 +44,7 @@ export const SellerDashboard: React.FC = () => {
               Green Heaven
             </span>
             <span className="text-xs bg-amber-500/20 text-amber-300 font-bold px-2 py-0.5 rounded border border-amber-400/30 uppercase tracking-wider text-[10px]">
-              Seller Hub
+              Owner Workspace
             </span>
           </div>
         </div>

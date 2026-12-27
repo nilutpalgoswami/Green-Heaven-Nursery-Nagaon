@@ -140,11 +140,6 @@ export const Footer: React.FC = () => {
                 <span className="text-[#348E38]">›</span> Official Meesho Shop
               </a>
             </li>
-            <li>
-              <Link to="/seller" className="hover:text-white hover:underline flex items-center gap-1.5">
-                <span className="text-[#348E38]">›</span> Seller Portal (Passcode Only)
-              </Link>
-            </li>
           </ul>
         </div>
 
