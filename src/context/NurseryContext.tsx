@@ -714,52 +714,22 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   /**
    * Public products shown on storefront (`Home`, `Listing`, `Search`, `ProductPage`):
    */
+  // The storefront is Firestore-authoritative. Never expose bundled demo products
+  // while the cloud catalogue is empty/loading: checkout validates products/{id}.
   const products: Product[] = useMemo(() => {
     if (cloudAllSellerProducts !== null) {
-      if (cloudAllSellerProducts.length === 0) {
-        return NormalizedInitialProducts;
-      }
-      const cloudIds = new Set(cloudAllSellerProducts.map((p) => p.id));
-      const publishedCloud = cloudAllSellerProducts.filter((p) => p.status !== 'draft');
-      const unmigratedIndoor = NormalizedInitialProducts.filter(
-        (p) => INDOOR_CATALOG_IDS.has(p.id) && !cloudIds.has(p.id)
-      );
-      return [...publishedCloud, ...unmigratedIndoor];
+      return cloudAllSellerProducts.filter((p) => p.status === 'published');
     }
-    if (cloudPublishedProducts !== null && cloudPublishedProducts.length > 0) {
-      const cloudIds = new Set(cloudPublishedProducts.map((p) => p.id));
-      const hasSeededCore = cloudPublishedProducts.some((p) => CORE_PRODUCT_IDS.has(p.id));
-      if (hasSeededCore) {
-        return [
-          ...cloudPublishedProducts,
-          ...NormalizedInitialProducts.filter(
-            (p) => INDOOR_CATALOG_IDS.has(p.id) && !cloudIds.has(p.id)
-          ),
-        ];
-      }
-      return [
-        ...cloudPublishedProducts,
-        ...NormalizedInitialProducts.filter((p) => !cloudIds.has(p.id)),
-      ];
-    }
-    return NormalizedInitialProducts;
+    return cloudPublishedProducts ?? [];
   }, [cloudPublishedProducts, cloudAllSellerProducts]);
 
   /**
    * All products for the Seller Dashboard (includes both `published` and `draft` products):
    */
-  const allSellerProducts: Product[] = useMemo(() => {
-    if (cloudAllSellerProducts !== null && cloudAllSellerProducts.length > 0) {
-      const cloudIds = new Set(cloudAllSellerProducts.map((p) => p.id));
-      return [
-        ...cloudAllSellerProducts,
-        ...NormalizedInitialProducts.filter(
-          (p) => INDOOR_CATALOG_IDS.has(p.id) && !cloudIds.has(p.id)
-        ),
-      ];
-    }
-    return products;
-  }, [cloudAllSellerProducts, products]);
+  const allSellerProducts: Product[] = useMemo(
+    () => cloudAllSellerProducts ?? products,
+    [cloudAllSellerProducts, products]
+  );
 
   // 4. Real-time Firestore Orders Listener (for authenticated Sellers or signed-in Customers)
   useEffect(() => {
@@ -850,14 +820,18 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const seedInitialCatalogToCloud = useCallback(async () => {
-    if (!auth.currentUser) {
-      pushToast({ message: 'Please sign in as Seller to sync catalog to cloud database.' });
+    const user = auth.currentUser;
+    if (!user || user.email?.toLowerCase() !== 'abhiraj48411@gmail.com') {
+      pushToast({ message: 'Only the Green Heaven Nursery admin account can seed the default catalogue.' });
       return;
     }
     try {
-      const coreSeedItems = NormalizedInitialProducts.filter((p) => CORE_PRODUCT_IDS.has(p.id));
-      for (const item of coreSeedItems) {
-        const meta = rawProductDocMeta.get(item.id);
+      // Seed only missing documents. Never overwrite a live product's price,
+      // stock, publication status, images, or seller edits.
+      const existingSnap = await getDocs(collection(db, 'products'));
+      const existingIds = new Set(existingSnap.docs.map((item) => item.id));
+      const missingItems = NormalizedInitialProducts.filter((item) => !existingIds.has(item.id));
+      for (const item of missingItems) {
         const docPayload = buildFirestoreProductDoc(
           {
             ...item,
@@ -865,17 +839,20 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
             isFeatured: Boolean(item.isBestseller || item.isSeasonal),
             status: 'published',
           },
-          meta?.authorId || auth.currentUser.uid,
-          meta?.createdAt
+          user.uid
         );
         await setDoc(doc(db, 'products', item.id), docPayload);
       }
-      pushToast({ message: 'Synced core nursery catalog to cloud database!' });
+      pushToast({
+        message: missingItems.length
+          ? `Seeded ${missingItems.length} default nursery products to Firestore.`
+          : 'All default nursery products are already in Firestore.',
+      });
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'products');
-      pushToast({ message: 'Could not sync default catalog to cloud database.' });
+      handleFirestoreError(error, OperationType.WRITE, 'products (default catalogue seed)');
+      pushToast({ message: 'Could not seed default nursery products. Check Firestore permissions and try again.' });
     }
-  }, [pushToast, rawProductDocMeta]);
+  }, [pushToast]);
 
   // ---- Seller authentication (Google Auth + Passcode registration in /admins/{uid})
   const sellerLogin = (passcode: string) => {
