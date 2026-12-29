@@ -424,7 +424,7 @@ export const CheckoutPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-[#1B4332] hover:bg-[#133124] text-white text-xs font-semibold transition-colors disabled:opacity-50"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Retry Razorpay Payment</span>
+                <span>Retry Payment</span>
               </button>
               {activeOrderId && (
                 <Link
