@@ -19,7 +19,7 @@ import { SellerDashboard } from './components/seller/SellerDashboard';
 
 const Shell: React.FC = () => {
   const route = useRoute();
-  const { isSellerAuthed, getProduct } = useNursery();
+  const { isSellerAuthed, isAuthReady, getProduct } = useNursery();
   const [page, arg] = route.path;
 
   useEffect(() => {
@@ -29,7 +29,10 @@ const Shell: React.FC = () => {
       : 'Green Heaven Nursery | Live Plants & Nursery Care in Nagaon, Assam';
   }, [page, arg, getProduct]);
 
-  if (page === 'seller') {
+  if (page === 'seller' || page === 'admin') {
+    if (!isAuthReady) {
+      return <div className="min-h-screen flex items-center justify-center bg-[#FAF9F6] text-sm text-[#0F4229]">Checking secure admin session…</div>;
+    }
     return isSellerAuthed ? (
       <SellerDashboard />
     ) : (
