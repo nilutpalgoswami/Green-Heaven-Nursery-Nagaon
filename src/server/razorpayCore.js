@@ -192,7 +192,7 @@ export async function createRazorpayOrderHandler(body) {
     const product = snapshot.data() || {};
     const price = Number(product.price);
     const stock = Number(product.stock);
-    if (product.status !== 'published' || product.isAvailable !== true || !Number.isFinite(price) || price <= 0) {
+    if (product.status !== 'published' || product.isAvailable === false || !Number.isFinite(price) || price <= 0) {
       return { status: 400, payload: { ok: false, error: 'A product in your cart is no longer available.' } };
     }
     if (!Number.isFinite(stock) || stock < quantity) return { status: 400, payload: { ok: false, error: String(product.name || 'This item') + ' does not have enough stock.' } };
