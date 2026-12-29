@@ -352,9 +352,9 @@ export const CheckoutPage: React.FC = () => {
     if (!serverOrder.ok || !serverOrder.razorpayOrderId || !serverOrder.keyId || !serverOrder.amount) {
       setIsProcessingPayment(false);
       setPaymentStageText('');
+      // Server diagnostics are logged server-side; keep customer-facing copy concise.
       const errMsg =
-        serverOrder.error ||
-        'Unable to initialize Razorpay payment gateway. Please check your connection and try again.';
+        'Online checkout is temporarily unavailable. Please try again in a moment or choose Nursery Pickup.';
       setPaymentErrorBanner(errMsg);
       pushToast({ message: errMsg });
       return;
