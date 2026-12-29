@@ -391,7 +391,26 @@ export async function createRazorpayOrderHandler(body) {
       if (!existingSnapshot.exists) return { status: 404, payload: { ok: false, error: 'The saved order for this payment retry could not be found.' } };
       existingOrderData = existingSnapshot.data() || {};
       if (existingOrderData.paymentStatus === 'PAID') {
-        return { status: 200, payload: { ok: true, alreadyPaid: true, orderId: requestedOrderId, razorpayOrderId: existingOrderData.razorpayOrderId || '', razorpayPaymentId: existingOrderData.razorpayPaymentId || '' } };
+        return { status: 200, payload: {
+          ok: true, alreadyPaid: true, orderId: requestedOrderId,
+          razorpayOrderId: existingOrderData.razorpayOrderId || '',
+          razorpayPaymentId: existingOrderData.razorpayPaymentId || '',
+          savedOrder: {
+            id: requestedOrderId, date: existingOrderData.date || new Date().toISOString(),
+            customerId: existingOrderData.customerId || undefined,
+            customerName: existingOrderData.customerName || '', customerPhone: existingOrderData.customerPhone || '',
+            customerAddress: existingOrderData.customerAddress || '',
+            pincode: existingOrderData.pincode || undefined,
+            items: Array.isArray(existingOrderData.items) ? existingOrderData.items : [],
+            subtotal: Number(existingOrderData.subtotal || 0), deliveryFee: Number(existingOrderData.deliveryFee || 0),
+            total: Number(existingOrderData.total || 0), deliveryType: existingOrderData.deliveryType,
+            paymentMethod: 'RAZORPAY', paymentStatus: 'PAID',
+            razorpayOrderId: existingOrderData.razorpayOrderId || '',
+            razorpayPaymentId: existingOrderData.razorpayPaymentId || '',
+            status: existingOrderData.status || 'Pending', notes: existingOrderData.notes || undefined,
+            timeline: Array.isArray(existingOrderData.timeline) ? existingOrderData.timeline : [],
+          },
+        } };
       }
       if (existingOrderData.customerId && existingOrderData.customerId !== customerId) {
         return { status: 403, payload: { ok: false, error: 'Sign in to the account that placed this order before retrying payment.' } };
