@@ -134,6 +134,8 @@ async function safeParseJsonResponse<T extends { ok: boolean; error?: string }>(
 }
 
 export interface CreateServerRazorpayOrderInput {
+  /** Existing server-created pending order ID, used only for payment retries. */
+  orderId?: string;
   lines: StoredCartLine[];
   deliveryType: DeliveryType;
   customerName: string;
@@ -246,6 +248,7 @@ export interface LaunchRazorpayMagicCheckoutParams {
   customerPhone: string;
   customerEmail?: string;
   description: string;
+  idToken?: string;
   onVerifiedSuccess: (verified: VerifyServerRazorpayPaymentResponse) => void;
   onVerificationFailed: (errorMsg: string, paymentId?: string) => void;
   onPaymentFailed: (errorMsg: string, paymentId?: string) => void;
