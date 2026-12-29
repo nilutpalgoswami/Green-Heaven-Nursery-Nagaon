@@ -380,25 +380,49 @@ export async function createRazorpayOrderHandler(body) {
     return { status: 503, payload: { ok: false, code: 'RAZORPAY_NOT_CONFIGURED', error: 'Online checkout is temporarily unavailable. Please try again shortly.' } };
   }
 
-  const orderRef = db.collection('orders').doc('GHN-' + db.collection('orders').doc().id);
-  const orderId = orderRef.id;
-  const customerName = String(body.customerName || '').trim().slice(0, 120);
-  const customerPhone = String(body.customerPhone || '').replace(/\D/g, '').slice(-10);
-  const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 500) : '';
+  const requestedOrderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
+  if (requestedOrderId && !/^[a-zA-Z0-9_-]{3,64}$/.test(requestedOrderId)) {
+    return { status: 400, payload: { ok: false, error: 'Invalid order reference for payment retry.' } };
+  }
+  let existingOrderData = null;
+  if (requestedOrderId) {
+    try {
+      const existingSnapshot = await db.collection('orders').doc(requestedOrderId).get();
+      if (!existingSnapshot.exists) return { status: 404, payload: { ok: false, error: 'The saved order for this payment retry could not be found.' } };
+      existingOrderData = existingSnapshot.data() || {};
+      if (existingOrderData.paymentStatus === 'PAID') {
+        return { status: 200, payload: { ok: true, alreadyPaid: true, orderId: requestedOrderId, razorpayOrderId: existingOrderData.razorpayOrderId || '', razorpayPaymentId: existingOrderData.razorpayPaymentId || '' } };
+      }
+      if (existingOrderData.customerId && existingOrderData.customerId !== customerId) {
+        return { status: 403, payload: { ok: false, error: 'Sign in to the account that placed this order before retrying payment.' } };
+      }
+    } catch (err) {
+      console.error('[RazorpayCore] Existing retry order lookup failed:', err instanceof Error ? err.message : 'Unknown error');
+      return { status: 503, payload: { ok: false, error: 'We could not load the saved order. Please try again shortly.' } };
+    }
+  }
+  const orderId = requestedOrderId || 'GHN-' + db.collection('orders').doc().id;
+  const orderRef = db.collection('orders').doc(orderId);
+  const customerName = String(body.customerName || existingOrderData?.customerName || '').trim().slice(0, 120);
+  const customerPhone = String(body.customerPhone || existingOrderData?.customerPhone || '').replace(/\D/g, '').slice(-10);
+  const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 500) : String(existingOrderData?.notes || '').slice(0, 500);
   const nowIso = new Date().toISOString();
   const orderDocument = {
-    customerId, userId: customerId, customerName, customerPhone,
-    customerAddress: deliveryType === 'Nursery Pickup (Kawaimari)' ? 'Store Pickup' : 'Awaiting delivery address from Razorpay Magic Checkout',
+    customerId: customerId || existingOrderData?.customerId || null,
+    userId: customerId || existingOrderData?.userId || existingOrderData?.customerId || null,
+    customerName, customerPhone,
+    customerAddress: existingOrderData?.customerAddress || (deliveryType === 'Nursery Pickup (Kawaimari)' ? 'Store Pickup' : 'Awaiting delivery address from Razorpay Magic Checkout'),
     items: verifiedItems.map(({ productId, name, price, quantity, image }) => ({ productId, name, price, quantity, image })),
     subtotal, deliveryFee, total, deliveryType, paymentMethod: 'RAZORPAY', paymentStatus: 'PENDING',
     paymentAmountInPaise: amountInPaise, paymentSubtotal: subtotal, paymentDeliveryFee: deliveryFee,
-    status: 'Pending', notes: notes || null, date: nowIso,
-    timeline: [{ status: 'Pending', at: nowIso, note: 'Order created securely — awaiting payment verification' }],
-    createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+    status: existingOrderData?.status || 'Pending', notes: notes || null,
+    date: existingOrderData?.date || nowIso,
+    timeline: Array.isArray(existingOrderData?.timeline) ? existingOrderData.timeline : [{ status: 'Pending', at: nowIso, note: 'Order created securely — awaiting payment verification' }],
+    createdAt: existingOrderData?.createdAt || FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
   };
 
   try {
-    await orderRef.create(orderDocument);
+    await orderRef.set(orderDocument, { merge: true });
     const magicLineItems = verifiedItems.map((item) => ({
       type: 'e-commerce', sku: String(item.productId).slice(0, 40), variant_id: String(item.productId).slice(0, 40),
       price: Math.round(item.price * 100), offer_price: Math.round(item.price * 100), tax_amount: 0,
