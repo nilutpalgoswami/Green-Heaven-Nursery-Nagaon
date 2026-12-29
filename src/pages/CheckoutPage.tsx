@@ -302,7 +302,7 @@ export const CheckoutPage: React.FC = () => {
     // 1. Create or reuse pending order (prevents duplicate orders on retry)
     let currentOrderId = activeOrderId;
     if (!currentOrderId) {
-      const placed = placeOrder({
+      const placed = await placeOrder({
         customerName: customerUser?.name || 'Awaiting Magic Checkout',
         customerPhone: customerUser?.phone || 'Awaiting Magic Checkout',
         customerAddress: fullAddress,
