@@ -65,6 +65,7 @@ export const SellerCatalog: React.FC = () => {
     toggleProductFeatured,
     deleteProduct,
     seedInitialCatalogToCloud,
+    firebaseUser,
     pushToast,
   } = useNursery();
 
@@ -420,16 +421,16 @@ export const SellerCatalog: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
+          {firebaseUser?.email?.toLowerCase() === 'abhiraj48411@gmail.com' && <button
             type="button"
             onClick={handleSyncCloud}
             disabled={syncingCloud}
             className="px-3.5 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-800 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50"
-            title="Ensure all 13 baseline nursery items are synced to Firestore"
+            title="Seed missing default nursery products into Firestore without overwriting existing products"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${syncingCloud ? 'animate-spin' : ''}`} />
-            <span>Sync Baseline Catalog</span>
-          </button>
+            <span>Seed Default Nursery Products to Firestore</span>
+          </button>}
           <button
             type="button"
             onClick={openAddModal}
