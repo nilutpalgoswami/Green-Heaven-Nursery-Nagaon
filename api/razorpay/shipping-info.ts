@@ -129,7 +129,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const pin = String(address.zipcode || '').trim();
         const country = String(address.country || '').toUpperCase();
         const isIndia = country === 'IN';
-        const validIndianPin = /^[1-9]\\d{5}$/.test(pin);
+        const validIndianPin = /^[1-9]\d{5}$/.test(pin);
         const serviceable = isIndia && validIndianPin;
 
         return {
