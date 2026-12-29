@@ -772,6 +772,12 @@ export async function verifyRazorpayPaymentHandler(body) {
         razorpaySignature: rzpSignature,
         method: payment.method,
         amountPaid: Math.round(Number(payment.amount) / 100),
+        customerDetails: {
+          name: String(razorpayOrder.customer_details?.name || ''),
+          contact: String(razorpayOrder.customer_details?.contact || ''),
+          email: String(razorpayOrder.customer_details?.email || ''),
+          shippingAddress: razorpayOrder.customer_details?.shipping_address || null,
+        },
       },
     };
   } catch (err) {
