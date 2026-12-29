@@ -47,7 +47,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       import('../../src/server/firebaseAdmin.js'),
     ]);
     const { FieldValue, getAdminAuth, getAdminFirestore } = adminSdk;
-    const decoded = await getAdminAuth().verifyIdToken(token);
+    let decoded;
+    try {
+      decoded = await getAdminAuth().verifyIdToken(token);
+    } catch {
+      return send(res, 401, { ok: false, error: 'The Firebase sign-in session is invalid or expired. Sign in again.' });
+    }
     const email = String(decoded.email || '').trim().toLowerCase();
     if (decoded.email_verified !== true || email !== ADMIN_EMAIL) {
       return send(res, 403, { ok: false, error: 'Only the verified Green Heaven Nursery admin account can seed products.' });
