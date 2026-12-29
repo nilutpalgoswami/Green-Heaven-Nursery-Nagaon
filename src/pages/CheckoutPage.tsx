@@ -300,6 +300,7 @@ export const CheckoutPage: React.FC = () => {
     try {
       const idToken = firebaseUser ? await firebaseUser.getIdToken() : undefined;
       const serverOrder = await createServerRazorpayOrder({
+        orderId: activeOrderId || undefined,
         lines: orderLines,
         deliveryType: cartHasOnlyServices ? 'Nursery Pickup (Kawaimari)' : delivery,
         customerName: customerUser?.name?.trim() || '',
@@ -308,6 +309,14 @@ export const CheckoutPage: React.FC = () => {
         idToken,
       });
 
+      if (serverOrder.alreadyPaid && serverOrder.savedOrder) {
+        upsertServerOrder(serverOrder.savedOrder);
+        clearCart();
+        setIsProcessingPayment(false);
+        setPaymentStageText('');
+        navigate(`/order/${serverOrder.orderId}?placed=1`);
+        return;
+      }
       if (!serverOrder.ok || !serverOrder.orderId || !serverOrder.razorpayOrderId || !serverOrder.keyId || !serverOrder.amount) {
         throw new Error(serverOrder.error || 'We could not prepare secure checkout. Please try again.');
       }
