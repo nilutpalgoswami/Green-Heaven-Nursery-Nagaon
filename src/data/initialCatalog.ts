@@ -1,5 +1,5 @@
 import type { Product, Order } from '../types/nursery.ts';
-import { INDOOR_PLANTS_CATALOG } from './plants';
+import { INDOOR_PLANTS_CATALOG } from './plants.js';
 
 export const CORE_NURSERY_PRODUCTS: Product[] = [
   // 1. Indoor Plants
