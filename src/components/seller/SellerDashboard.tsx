@@ -12,7 +12,8 @@ import {
   Bell, 
   Search, 
   Plus, 
-  Leaf, 
+  Leaf,
+  Sprout, 
   ShieldCheck, 
   ExternalLink 
 } from 'lucide-react';
