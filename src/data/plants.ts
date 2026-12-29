@@ -5,7 +5,7 @@ import type {
   SpaceTag,
   SunlightRequirement,
   WateringLevel,
-} from '../types/nursery';
+} from '../types/nursery.js';
 
 export interface IndoorPlantSeed {
   slug: string;
