@@ -121,22 +121,15 @@ async function safeParseJsonResponse<T extends { ok: boolean; error?: string }>(
     );
   }
 
-  const statusDetail = `HTTP ${res.status}${res.statusText ? ` ${res.statusText}` : ''}`;
-  const cleanSnippet = trimmed
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 140);
-
+  // Keep infrastructure details in browser diagnostics, never in customer UI.
+  console.error(
+    `[RazorpayClient] Request failed for ${endpointPath} (${res.status}):`,
+    trimmed.slice(0, 500)
+  );
   return {
     ...fallbackObject,
     ok: false,
-    error:
-      res.status === 404
-        ? `Payment API endpoint (${endpointPath}) was not found (HTTP 404). Please verify the deployment routes.`
-        : res.status >= 500
-        ? `Payment server error (${statusDetail})${cleanSnippet ? `: ${cleanSnippet}` : ''}. Please verify RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in your server environment variables.`
-        : `Unexpected response from payment server (${statusDetail}).`,
+    error: 'Online checkout is temporarily unavailable. Please try again in a moment or choose Nursery Pickup.',
   };
 }
 
@@ -186,10 +179,7 @@ export async function createServerRazorpayOrder(
   } catch (err) {
     return {
       ok: false,
-      error:
-        err instanceof Error
-          ? `Could not connect to payment server: ${err.message}`
-          : 'Could not connect to payment server. Please check your internet connection and try again.',
+      error: 'Online checkout is temporarily unavailable. Please try again in a moment or choose Nursery Pickup.',
     };
   }
 }
@@ -238,10 +228,7 @@ export async function verifyServerRazorpayPayment(
     return {
       ok: false,
       verified: false,
-      error:
-        err instanceof Error
-          ? `Could not connect to payment verification server: ${err.message}`
-          : 'Could not connect to payment verification server. Please do not pay twice; check your order status.',
+      error: 'We could not verify the payment just now. Please do not retry payment until you check your order status.',
     };
   }
 }
