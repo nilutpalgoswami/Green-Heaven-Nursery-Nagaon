@@ -149,7 +149,7 @@ export interface NurseryContextType {
 
   // Orders
   orders: Order[];
-  placeOrder: (input: NewOrderInput) => PlaceOrderResult;
+  placeOrder: (input: NewOrderInput) => Promise<PlaceOrderResult>;
   updateOrderPayment: (orderId: string, patch: OrderPaymentPatch) => Promise<void>;
   acceptOrder: (orderId: string) => void;
   cancelOrder: (orderId: string, reason?: string, by?: 'customer' | 'seller') => void;
@@ -1301,16 +1301,17 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const syncNewOrderToFirestore = async (order: Order) => {
     const user = auth.currentUser;
-    if (!user) return;
+    if (!user) throw new Error('Please sign in again before placing your order.');
     try {
       const payload = buildFirestoreOrderCreateDoc(order, user.uid);
       await setDoc(doc(db, 'orders', order.id), payload);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `orders/${order.id}`);
+      throw error;
     }
   };
 
-  const placeOrder = (input: NewOrderInput): PlaceOrderResult => {
+  const placeOrder = async (input: NewOrderInput): Promise<PlaceOrderResult> => {
     if (!customerUser) {
       setAuthModalOpen(true);
       return { ok: false, error: 'Please sign in to your account before placing an order.' };
@@ -1373,8 +1374,12 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ],
     };
 
-    // Save to Firebase Firestore `/orders/{orderId}` when Firebase user is authenticated
-    void syncNewOrderToFirestore(order);
+    // Wait for the pending order document before asking the server to create a payment.
+    try {
+      await syncNewOrderToFirestore(order);
+    } catch {
+      return { ok: false, error: 'We could not save your order securely. Please try again.' };
+    }
 
     // If seller is authenticated in this session and order isn't deferred, decrement cloud stock
     if (auth.currentUser && isSellerAuthed && !input.deferCartClear) {
@@ -1435,7 +1440,11 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setLines((prev) => prev.filter((l) => !clearIds.has(l.productId)));
     }
 
-    // Sync payment update to Firebase Firestore `/orders/{orderId}`
+    // Razorpay PAID is persisted only by the verified server/Admin SDK.
+    // Keep the optimistic local update above, but never let the browser write PAID.
+    if (patch.paymentMethod === 'RAZORPAY' && patch.paymentStatus === 'PAID') return;
+
+    // Sync only non-paid payment updates to Firestore.
     if (auth.currentUser) {
       try {
         const firestoreUpdate: Record<string, unknown> = {
