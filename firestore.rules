@@ -318,6 +318,7 @@ service cloud.firestore {
               ) ||
               (
                 incoming().status == 'Pending' &&
+                incoming().paymentStatus != 'PAID' &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'paymentMethod',
                   'paymentStatus',
