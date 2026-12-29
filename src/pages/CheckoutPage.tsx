@@ -4,6 +4,8 @@ import {
   Check,
   CheckCircle2,
   CreditCard,
+  Landmark,
+  Lock,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -20,7 +22,6 @@ import {
   SHOP,
   STORE_CONFIG,
 } from '../config/storeConfig';
-import { PriceBox } from './CartPage';
 import { PlantImage } from '../components/PlantImage';
 import {
   createServerRazorpayOrder,
@@ -95,8 +96,8 @@ export const CheckoutPage: React.FC = () => {
     cart,
     cartTotal,
     cartHasOnlyServices,
-    placeOrder,
-    updateOrderPayment,
+    upsertServerOrder,
+    clearCart,
     pushToast,
     customerUser,
     customerLogin,
@@ -106,7 +107,7 @@ export const CheckoutPage: React.FC = () => {
   } = useNursery();
 
   const [notes, setNotes] = useState('');
-  const [delivery, setDelivery] = useState<DeliveryType>('Local Delivery (Nagaon)');
+  const [delivery, setDelivery] = useState<DeliveryType>(cartHasOnlyServices ? 'Nursery Pickup (Kawaimari)' : 'Local Delivery (Nagaon)');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState('');
 
@@ -288,178 +289,81 @@ export const CheckoutPage: React.FC = () => {
     : 'Awaiting delivery address from Razorpay Magic Checkout';
 
   const handleRazorpayCheckout = async () => {
-    if (isProcessingPayment) return;
+    if (isProcessingPayment || cart.length === 0) return;
     setFormError('');
     setPaymentErrorBanner(null);
-
-    const orderLines = cart.map((c) => ({ productId: c.product.id, quantity: c.quantity }));
-    const fullAddress = buildFullAddress();
-
     setIsProcessingPayment(true);
-    setPaymentStageText('Creating secure order & validating prices on server...');
+    setPaymentStageText('Preparing your order...');
+
+    const orderLines = cart.map(({ product, quantity }) => ({ productId: product.id, quantity }));
 
     try {
-    // 1. Create or reuse pending order (prevents duplicate orders on retry)
-    let currentOrderId = activeOrderId;
-    if (!currentOrderId) {
-      const placed = await placeOrder({
-        customerName: customerUser?.name || 'Awaiting Magic Checkout',
-        customerPhone: customerUser?.phone || 'Awaiting Magic Checkout',
-        customerAddress: fullAddress,
+      const idToken = firebaseUser ? await firebaseUser.getIdToken() : undefined;
+      const serverOrder = await createServerRazorpayOrder({
         lines: orderLines,
-        deliveryType: delivery,
-        paymentMethod: 'RAZORPAY',
-        paymentStatus: 'PENDING',
+        deliveryType: cartHasOnlyServices ? 'Nursery Pickup (Kawaimari)' : delivery,
+        customerName: customerUser?.name?.trim() || '',
+        customerPhone: customerUser?.phone?.trim() || '',
         notes,
-        deferCartClear: true,
+        idToken,
       });
 
-      if (!placed.ok) {
-        setIsProcessingPayment(false);
-        setPaymentStageText('');
-        setFormError(placed.error);
-        pushToast({ message: placed.error });
-        return;
+      if (!serverOrder.ok || !serverOrder.orderId || !serverOrder.razorpayOrderId || !serverOrder.keyId || !serverOrder.amount) {
+        throw new Error(serverOrder.error || 'We could not prepare secure checkout. Please try again.');
       }
-      currentOrderId = placed.order.id;
+
+      const currentOrderId = serverOrder.orderId;
       setActiveOrderId(currentOrderId);
-    }
+      setPaymentStageText('Opening Secure Checkout...');
 
-    // 2. Request Razorpay order from secure backend (server calculates amount from trusted catalog prices)
-    const serverOrder = await createServerRazorpayOrder({
-      orderId: currentOrderId,
-      lines: orderLines,
-      deliveryType: delivery,
-      customerName: customerUser?.name?.trim() || '',
-      customerPhone: customerUser?.phone?.trim() || '',
-    });
-
-    if (serverOrder.alreadyPaid) {
-      await updateOrderPayment(currentOrderId, {
-        paymentMethod: 'RAZORPAY',
-        paymentStatus: 'PAID',
+      const launchResult = await launchRazorpayMagicCheckout({
+        keyId: serverOrder.keyId,
         razorpayOrderId: serverOrder.razorpayOrderId,
-        razorpayPaymentId: serverOrder.razorpayPaymentId,
-        note: 'Payment already verified on server',
-        clearCartLines: orderLines,
+        amountInPaise: serverOrder.amount,
+        currency: serverOrder.currency || 'INR',
+        nurseryOrderId: currentOrderId,
+        customerName: customerUser?.name?.trim() || '',
+        customerPhone: customerUser?.phone?.trim() || '',
+        customerEmail: customerUser?.email || firebaseUser?.email || undefined,
+        idToken,
+        description: `Green Heaven Nursery order · ${cart.length} item(s)`,
+        onVerifiedSuccess: async (verified) => {
+          if (!verified.savedOrder) {
+            setIsProcessingPayment(false);
+            setPaymentStageText('');
+            setPaymentErrorBanner('Payment was verified, but the saved order details could not be loaded. Please contact the nursery before retrying.');
+            return;
+          }
+          upsertServerOrder(verified.savedOrder);
+          clearCart();
+          setIsProcessingPayment(false);
+          setPaymentStageText('');
+          pushToast({ message: `Payment confirmed! Order ${currentOrderId} is saved.` });
+          navigate(`/order/${currentOrderId}?placed=1`);
+        },
+        onVerificationFailed: async (errorMsg) => {
+          setIsProcessingPayment(false);
+          setPaymentStageText('');
+          setPaymentErrorBanner(`We could not verify the payment yet: ${errorMsg}. Please contact the nursery with order ${currentOrderId} before trying again.`);
+        },
+        onPaymentFailed: async (errorMsg) => {
+          setIsProcessingPayment(false);
+          setPaymentStageText('');
+          setPaymentErrorBanner(`Payment was not completed: ${errorMsg}. You can try placing the order again.`);
+        },
+        onDismissed: () => {
+          setIsProcessingPayment(false);
+          setPaymentStageText('');
+          setPaymentErrorBanner(`Checkout was closed before payment was completed for order ${currentOrderId}.`);
+        },
       });
-      setIsProcessingPayment(false);
-      setPaymentStageText('');
-      navigate(`/order/${currentOrderId}?placed=1`);
-      return;
-    }
 
-    if (!serverOrder.ok || !serverOrder.razorpayOrderId || !serverOrder.keyId || !serverOrder.amount) {
-      setIsProcessingPayment(false);
-      setPaymentStageText('');
-      // Server diagnostics are logged server-side; keep customer-facing copy concise.
-      const errMsg =
-        'Online checkout is temporarily unavailable. Please try again in a moment or choose Nursery Pickup.';
-      setPaymentErrorBanner(errMsg);
-      pushToast({ message: errMsg });
-      return;
-    }
-
-    // Save the Razorpay Order ID on the pending order record in Firestore
-    await updateOrderPayment(currentOrderId, {
-      paymentMethod: 'RAZORPAY',
-      paymentStatus: 'PENDING',
-      razorpayOrderId: serverOrder.razorpayOrderId,
-      note: `Razorpay order ${serverOrder.razorpayOrderId} created (${inr(
-        serverOrder.calculatedTotal ?? total
-      )})`,
-    });
-
-    setPaymentStageText('Opening Razorpay Magic Checkout...');
-
-    // 3. Open Razorpay Magic Checkout
-    const launchResult = await launchRazorpayMagicCheckout({
-      keyId: serverOrder.keyId,
-      razorpayOrderId: serverOrder.razorpayOrderId,
-      amountInPaise: serverOrder.amount,
-      currency: serverOrder.currency || 'INR',
-      nurseryOrderId: currentOrderId,
-      customerName: customerUser?.name?.trim() || '',
-      customerPhone: customerUser?.phone?.trim() || '',
-      customerEmail: customerUser.email || firebaseUser?.email || undefined,
-      description: `Order ${currentOrderId} · ${cart.length} item(s)`,
-      onVerifiedSuccess: async (verified) => {
-        setPaymentStageText('Payment signature verified! Finalizing order...');
-        await updateOrderPayment(currentOrderId!, {
-          paymentMethod: 'RAZORPAY',
-          paymentStatus: 'PAID',
-          razorpayOrderId: verified.razorpayOrderId || serverOrder.razorpayOrderId,
-          razorpayPaymentId: verified.razorpayPaymentId,
-          razorpaySignature: verified.razorpaySignature,
-          customerName: verified.customerDetails?.name || customerUser?.name || 'Customer',
-          customerPhone: verified.customerDetails?.contact || customerUser?.phone || '',
-          customerAddress: verified.customerDetails?.shippingAddress
-            ? [verified.customerDetails.shippingAddress.line1, verified.customerDetails.shippingAddress.line2,
-                verified.customerDetails.shippingAddress.landmark ? `Landmark: ${verified.customerDetails.shippingAddress.landmark}` : '',
-                verified.customerDetails.shippingAddress.city, verified.customerDetails.shippingAddress.state,
-                verified.customerDetails.shippingAddress.zipcode ? `PIN ${verified.customerDetails.shippingAddress.zipcode}` : '']
-                .filter(Boolean).join(', ')
-            : fullAddress,
-          pincode: verified.customerDetails?.shippingAddress?.zipcode || undefined,
-          note: `Razorpay payment verified (${verified.razorpayPaymentId})`,
-          clearCartLines: orderLines,
-        });
-        setIsProcessingPayment(false);
-        setPaymentStageText('');
-        pushToast({ message: `Payment verified! Order ${currentOrderId} confirmed.` });
-        navigate(`/order/${currentOrderId}?placed=1`);
-      },
-      onVerificationFailed: async (errorMsg, paymentId) => {
-        await updateOrderPayment(currentOrderId!, {
-          paymentMethod: 'RAZORPAY',
-          paymentStatus: 'FAILED',
-          razorpayOrderId: serverOrder.razorpayOrderId,
-          razorpayPaymentId: paymentId,
-          note: `Signature verification failed: ${errorMsg}`,
-        });
-        setIsProcessingPayment(false);
-        setPaymentStageText('');
-        setPaymentErrorBanner(
-          `Payment verification failed: ${errorMsg}. Your order ${currentOrderId} is saved as FAILED/PENDING. You can retry safely below.`
-        );
-      },
-      onPaymentFailed: async (errorMsg, paymentId) => {
-        await updateOrderPayment(currentOrderId!, {
-          paymentMethod: 'RAZORPAY',
-          paymentStatus: 'FAILED',
-          razorpayOrderId: serverOrder.razorpayOrderId,
-          razorpayPaymentId: paymentId,
-          note: `Payment failed: ${errorMsg}`,
-        });
-        setIsProcessingPayment(false);
-        setPaymentStageText('');
-        setPaymentErrorBanner(
-          `Payment was not completed (${errorMsg}). You can retry Razorpay checkout below.`
-        );
-      },
-      onDismissed: () => {
-        setIsProcessingPayment(false);
-        setPaymentStageText('');
-        setPaymentErrorBanner(
-          `Checkout window was closed before completing payment for order ${currentOrderId}. Click "Retry Razorpay Payment" below whenever you are ready.`
-        );
-      },
-    });
-
-    if (!launchResult.launched) {
-      setIsProcessingPayment(false);
-      setPaymentStageText('');
-      setPaymentErrorBanner(
-        launchResult.error || 'Could not launch Razorpay Magic Checkout window.'
-      );
-    }
+      if (!launchResult.launched) throw new Error(launchResult.error || 'Could not open secure checkout.');
     } catch (err) {
-      console.error('[Checkout] Payment flow error:', err);
+      console.error('[Checkout] Secure checkout setup failed:', err);
       setIsProcessingPayment(false);
       setPaymentStageText('');
-      setPaymentErrorBanner(
-        'We could not complete the checkout setup. Your order has not been confirmed as paid. Please check your order status before retrying.'
-      );
+      setPaymentErrorBanner(err instanceof Error ? err.message : 'We could not start checkout. Please try again.');
     }
   };
 
@@ -531,46 +435,17 @@ export const CheckoutPage: React.FC = () => {
           <div><label htmlFor="notes" className="block text-xs font-semibold text-[#181C18] mb-1">Special Packing / Sapling Instructions (optional)</label><input id="notes" type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional order instructions" className={field} /></div>
         </Section>
 
-        {/* Step 3: Payment Method (Razorpay Magic Checkout Only) */}
-        <Section n={3} title="Payment Method (Razorpay Secure Checkout)">
-          <div className="p-4 rounded-[10px] border border-[#1B4332] bg-[#E8F1EC]/70 flex items-start gap-3">
-            <div className="flex-1 min-w-0">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-bold text-sm text-[#0F4229] flex items-center gap-1.5">
-                  <CreditCard className="w-4 h-4 text-[#1B4332]" />
-                  <span>Razorpay Magic Checkout (Instant Auto-Verification)</span>
-                </span>
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#1B4332] text-white">
-                  100% Secure Prepaid
-                </span>
-              </div>
-              <p className="text-xs text-[#525B54] mt-1">
-                Pay seamlessly via UPI (Google Pay, PhonePe, Paytm, BHIM), Debit/Credit Cards, or Netbanking with automatic server-side payment verification.
-              </p>
-              <div className="flex flex-wrap items-center gap-2 mt-2.5">
-                {['UPI / GPay / PhonePe', 'Debit & Credit Cards', 'Netbanking'].map((badge) => (
-                  <span
-                    key={badge}
-                    className="text-[11px] font-medium px-2.5 py-1 rounded-[6px] bg-white border border-[#E4E8E5] text-[#181C18] flex items-center gap-1"
-                  >
-                    <Smartphone className="w-3 h-3 text-[#1E7E4E]" />
-                    {badge}
-                  </span>
-                ))}
-              </div>
-            </div>
-            <span className="font-bold text-sm text-[#0F4229] tabular-nums shrink-0">
-              {inr(total)}
-            </span>
-          </div>
-        </Section>
+        <div className="flex items-center gap-2 rounded-xl border border-[#DCE8DD] bg-[#F5F8F3] px-4 py-3 text-xs text-[#244B32]">
+          <ShieldCheck className="w-4 h-4 shrink-0" />
+          <span>100% Secure Checkout · UPI, Cards &amp; Netbanking</span>
+        </div>
       </div>
 
       {/* Right Column: Order Summary */}
       <aside className="space-y-4 lg:sticky lg:top-24">
         <div className="bg-white rounded-2xl border border-[#E5EAE2] p-4 sm:p-6 space-y-4 shadow-[0_10px_32px_rgba(27,57,38,0.07)]">
           <h2 className="font-sans text-sm font-bold text-[#181C18] pb-2 border-b border-[#E4E8E5]">
-            Order Summary ({cart.reduce((s, c) => s + c.quantity, 0)} items)
+            Order Summary ({cart.reduce((s, c) => s + c.quantity, 0)} {cart.reduce((s, c) => s + c.quantity, 0) === 1 ? 'item' : 'items'})
           </h2>
           <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
             {cart.map(({ product: p, quantity }) => (
@@ -603,13 +478,11 @@ export const CheckoutPage: React.FC = () => {
               <span>{fee === 0 ? 'FREE' : inr(fee)}</span>
             </div>
             <div className="flex justify-between text-base font-bold text-[#181C18] pt-2 border-t border-[#E4E8E5]">
-              <span>Total Payable (Razorpay)</span>
+              <span>Total</span>
               <span>{inr(total)}</span>
             </div>
           </div>
         </div>
-
-        <PriceBox />
 
         <button
           type="button"
@@ -620,12 +493,12 @@ export const CheckoutPage: React.FC = () => {
           {isProcessingPayment ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>{paymentStageText || 'Processing Payment...'}</span>
+              <span>{paymentStageText || 'Opening Secure Checkout...'}</span>
             </>
           ) : (
             <>
               <ShieldCheck className="w-4 h-4" />
-              <span>Pay Now with Razorpay · {inr(total)}</span>
+              <span>Place Order • {inr(total)}</span>
             </>
           )}
         </button>
@@ -640,29 +513,35 @@ export const CheckoutPage: React.FC = () => {
       </aside>
 
       {/* Mobile Sticky Bottom Place Order Bar */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xl border-t border-[#E5EAE2] px-4 py-3.5 shadow-[0_-8px_30px_rgba(27,57,38,0.09)] flex items-center justify-between gap-3">
-        <div>
-          <div className="text-[11px] text-[#525B54] font-medium">Total Payable (Razorpay)</div>
-          <div className="text-lg font-bold text-[#181C18] tabular-nums">{inr(total)}</div>
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-xl border-t border-[#E5EAE2] px-4 pt-2.5 pb-2 shadow-[0_-8px_30px_rgba(27,57,38,0.09)] flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="shrink-0">
+            <div className="text-[11px] text-[#525B54] font-medium">Order Total</div>
+            <div className="text-lg font-bold text-[#181C18] tabular-nums">{inr(total)}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleRazorpayCheckout()}
+            disabled={isProcessingPayment}
+            className="flex-1 max-w-[250px] bg-[#214F36] active:bg-[#102D1F] disabled:opacity-60 text-white font-semibold py-3 px-4 rounded-full text-sm shadow-md flex items-center justify-center gap-2 tabular-nums"
+          >
+            {isProcessingPayment ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span className="truncate">Opening Secure Checkout...</span>
+              </>
+            ) : (
+              <>
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>Place Order • {inr(total)}</span>
+              </>
+            )}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => void handleRazorpayCheckout()}
-          disabled={isProcessingPayment}
-          className="flex-1 max-w-[250px] bg-[#214F36] active:bg-[#102D1F] disabled:opacity-60 text-white font-semibold py-3.5 px-4 rounded-full text-sm shadow-md flex items-center justify-center gap-2 tabular-nums"
-        >
-          {isProcessingPayment ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              <span className="truncate">Verifying...</span>
-            </>
-          ) : (
-            <>
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>Pay with Razorpay</span>
-            </>
-          )}
-        </button>
+        <div className="text-[10px] text-[#657267] text-center flex items-center justify-center gap-1.5">
+          <Lock className="w-3 h-3" /><Smartphone className="w-3 h-3" /><CreditCard className="w-3 h-3" /><Landmark className="w-3 h-3" />
+          <span>100% Secure Checkout · UPI, Cards &amp; Netbanking</span>
+        </div>
       </div>
     </div></div>
   );

@@ -1,8 +1,10 @@
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 const EXPECTED_PROJECT_ID = 'green-heaven-nursery-nagaon';
 let firestoreInstance;
+let adminAppInstance;
 
 function readServiceAccount() {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
@@ -17,8 +19,8 @@ function readServiceAccount() {
   return serviceAccount;
 }
 
-export function getAdminFirestore() {
-  if (firestoreInstance) return firestoreInstance;
+function getAdminApp() {
+  if (adminAppInstance) return adminAppInstance;
   const projectId = (process.env.FIREBASE_PROJECT_ID || EXPECTED_PROJECT_ID).trim();
   const databaseId = (process.env.FIREBASE_DATABASE_ID || '(default)').trim();
   if (projectId !== EXPECTED_PROJECT_ID) throw new Error(`FIREBASE_PROJECT_ID must be ${EXPECTED_PROJECT_ID}.`);
@@ -27,8 +29,17 @@ export function getAdminFirestore() {
   if (serviceAccount.project_id && serviceAccount.project_id !== projectId) throw new Error('FIREBASE_SERVICE_ACCOUNT project_id does not match FIREBASE_PROJECT_ID.');
   const appName = 'green-heaven-nursery-admin';
   const app = getApps().find((candidate) => candidate.name === appName) || initializeApp({ credential: cert({ ...serviceAccount, projectId }), projectId }, appName);
-  firestoreInstance = getFirestore(app, databaseId);
+  adminAppInstance = app;
+  return adminAppInstance;
+}
+
+export function getAdminFirestore() {
+  if (!firestoreInstance) firestoreInstance = getFirestore(getAdminApp(), '(default)');
   return firestoreInstance;
+}
+
+export function getAdminAuth() {
+  return getAuth(getAdminApp());
 }
 
 export { FieldValue };

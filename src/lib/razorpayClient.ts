@@ -1,4 +1,4 @@
-import type { DeliveryType, StoredCartLine } from '../types/nursery';
+import type { DeliveryType, Order, StoredCartLine } from '../types/nursery';
 
 export interface RazorpaySuccessPayload {
   razorpay_payment_id: string;
@@ -134,11 +134,12 @@ async function safeParseJsonResponse<T extends { ok: boolean; error?: string }>(
 }
 
 export interface CreateServerRazorpayOrderInput {
-  orderId: string;
   lines: StoredCartLine[];
   deliveryType: DeliveryType;
   customerName: string;
   customerPhone: string;
+  notes?: string;
+  idToken?: string;
 }
 
 export interface CreateServerRazorpayOrderResponse {
@@ -186,6 +187,7 @@ export async function createServerRazorpayOrder(
 
 export interface VerifyServerRazorpayPaymentInput {
   orderId: string;
+  idToken?: string;
   razorpay_order_id: string;
   razorpay_payment_id: string;
   razorpay_signature: string;
@@ -199,6 +201,7 @@ export interface VerifyServerRazorpayPaymentResponse {
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   razorpaySignature?: string;
+  savedOrder?: Order;
   customerDetails?: {
     name?: string; contact?: string; email?: string;
     shippingAddress?: { name?: string; line1?: string; line2?: string; zipcode?: string; city?: string; state?: string; country?: string; landmark?: string; contact?: string } | null;
@@ -300,6 +303,7 @@ export async function launchRazorpayMagicCheckout(
         razorpay_order_id: response.razorpay_order_id,
         razorpay_payment_id: response.razorpay_payment_id,
         razorpay_signature: response.razorpay_signature,
+        idToken: params.idToken,
       });
 
       if (verification.ok && verification.verified) {

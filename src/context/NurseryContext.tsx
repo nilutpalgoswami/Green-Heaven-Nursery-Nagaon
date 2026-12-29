@@ -150,6 +150,7 @@ export interface NurseryContextType {
   // Orders
   orders: Order[];
   placeOrder: (input: NewOrderInput) => Promise<PlaceOrderResult>;
+  upsertServerOrder: (order: Order) => void;
   updateOrderPayment: (orderId: string, patch: OrderPaymentPatch) => Promise<void>;
   acceptOrder: (orderId: string) => void;
   cancelOrder: (orderId: string, reason?: string, by?: 'customer' | 'seller') => void;
@@ -1311,6 +1312,11 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  const upsertServerOrder = (order: Order) => {
+    setOrders((prev) => [order, ...prev.filter((existing) => existing.id !== order.id)]);
+    setMyOrderIds((prev) => Array.from(new Set([order.id, ...prev])));
+  };
+
   const placeOrder = async (input: NewOrderInput): Promise<PlaceOrderResult> => {
     if (!customerUser) {
       setAuthModalOpen(true);
@@ -1635,6 +1641,7 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateBannerConfig,
         orders,
         placeOrder,
+        upsertServerOrder,
         updateOrderPayment,
         acceptOrder,
         cancelOrder,

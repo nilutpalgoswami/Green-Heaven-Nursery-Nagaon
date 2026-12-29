@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import RazorpayPkg from 'razorpay';
-import { FieldValue, getAdminFirestore } from './firebaseAdmin.js';
+import { FieldValue, getAdminAuth, getAdminFirestore } from './firebaseAdmin.js';
 
 // Handle both native ESM import and CommonJS default interop in @vercel/node
 const Razorpay =
@@ -293,7 +293,7 @@ async function persistVerifiedPayment({ orderId, razorpayOrderId, razorpayPaymen
       createdAt: now, updatedAt: now,
     });
     if (!alreadyPaid || samePayment) {
-      const update = { paymentMethod: 'RAZORPAY', paymentStatus: 'PAID', razorpayOrderId, razorpayPaymentId, razorpaySignature: razorpaySignature || null, paymentVerifiedAt: now, updatedAt: now };
+      const update = { paymentMethod: 'RAZORPAY', paymentStatus: 'PAID', razorpayOrderId, razorpayPaymentId, razorpaySignature: razorpaySignature || null, paymentVerifiedAt: now, updatedAt: now, timeline: [...(Array.isArray(stored.timeline) ? stored.timeline : []), { status: stored.status || 'Pending', at: new Date().toISOString(), note: 'Payment verified successfully' }] };
       if (customer.customerName) update.customerName = customer.customerName.slice(0, 120);
       if (customer.customerPhone) update.customerPhone = customer.customerPhone.replace(/\D/g, '').slice(-10);
       if (customer.customerEmail) update.customerEmail = customer.customerEmail.slice(0, 160);
@@ -314,269 +314,112 @@ function safeCompareHexSignature(expectedHex, receivedHex) {
 }
 
 export async function createRazorpayOrderHandler(body) {
-  if (!body || typeof body !== 'object') {
-    return {
-      status: 400,
-      payload: { ok: false, error: 'Invalid request payload.' },
-    };
-  }
-
-  const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : '';
-  if (!orderId || !/^[a-zA-Z0-9_-]{3,64}$/.test(orderId)) {
-    return {
-      status: 400,
-      payload: { ok: false, error: 'A valid orderId is required.' },
-    };
-  }
-
-  // Validate the persisted order and block repeat charges across serverless instances.
-  let storedOrderSnapshot;
-  try { storedOrderSnapshot = await getAdminFirestore().collection('orders').doc(orderId).get(); }
-  catch (err) { console.error('[RazorpayCore] Firestore order preflight failed:', err instanceof Error ? err.message : 'Unknown error'); return { status: 503, payload: { ok: false, error: 'Online checkout is temporarily unavailable. Please try again shortly.' } }; }
-  if (!storedOrderSnapshot.exists) return { status: 409, payload: { ok: false, error: 'Your order could not be found. Please refresh your cart and try again.' } };
-  const storedOrderData = storedOrderSnapshot.data() || {};
-  if (storedOrderData.paymentStatus === 'PAID') return { status: 200, payload: { ok: true, alreadyPaid: true, orderId, razorpayOrderId: storedOrderData.razorpayOrderId || '', razorpayPaymentId: storedOrderData.razorpayPaymentId || '' } };
-
-  // Prevent duplicate payment for an already-paid order
-  const existingRecord = orderLedgerByOrderId.get(orderId);
-  if (existingRecord && existingRecord.paymentStatus === 'PAID') {
-    return {
-      status: 409,
-      payload: {
-        ok: false,
-        alreadyPaid: true,
-        error: `Order ${orderId} has already been paid and verified.`,
-        razorpayOrderId: existingRecord.razorpayOrderId,
-        razorpayPaymentId: existingRecord.razorpayPaymentId,
-      },
-    };
-  }
+  if (!body || typeof body !== 'object') return { status: 400, payload: { ok: false, error: 'Invalid request payload.' } };
 
   const deliveryType = body.deliveryType;
-  if (!ALLOWED_DELIVERY_TYPES.includes(deliveryType)) {
-    return {
-      status: 400,
-      payload: { ok: false, error: 'Invalid delivery method selected.' },
-    };
+  if (!ALLOWED_DELIVERY_TYPES.includes(deliveryType)) return { status: 400, payload: { ok: false, error: 'Invalid delivery method selected.' } };
+  const lines = Array.isArray(body.lines) ? body.lines : Array.isArray(body.items) ? body.items : [];
+  if (!lines.length || lines.length > 50) return { status: 400, payload: { ok: false, error: 'Order must contain at least one valid product.' } };
+
+  let customerId = null;
+  const idToken = typeof body.idToken === 'string' ? body.idToken.trim() : '';
+  if (idToken) {
+    try {
+      const decoded = await getAdminAuth().verifyIdToken(idToken, true);
+      customerId = decoded.uid;
+    } catch (err) {
+      console.error('[RazorpayCore] Optional Firebase ID token verification failed:', err instanceof Error ? err.message : 'Unknown error');
+      return { status: 401, payload: { ok: false, error: 'Your sign-in session expired. Please sign in again and retry.' } };
+    }
   }
 
-  if (!Array.isArray(body.lines) || body.lines.length === 0 || body.lines.length > 50) {
-    return {
-      status: 400,
-      payload: { ok: false, error: 'Order must contain at least one valid product.' },
-    };
-  }
-
-  // Deduplicate lines and validate quantities on the server
   const mergedQuantities = new Map();
-  for (const line of body.lines) {
-    if (!line || typeof line.productId !== 'string') {
-      return {
-        status: 400,
-        payload: { ok: false, error: 'Invalid product line in order.' },
-      };
+  for (const line of lines) {
+    if (!line || typeof line.productId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(line.productId)) {
+      return { status: 400, payload: { ok: false, error: 'Invalid product line in order.' } };
     }
     const qty = Number(line.quantity);
-    if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY_PER_ITEM) {
-      return {
-        status: 400,
-        payload: {
-          ok: false,
-          error: `Invalid quantity for product ${line.productId}. Must be between 1 and ${MAX_QTY_PER_ITEM}.`,
-        },
-      };
-    }
+    if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY_PER_ITEM) return { status: 400, payload: { ok: false, error: 'Each item quantity must be between 1 and ' + MAX_QTY_PER_ITEM + '.' } };
     mergedQuantities.set(line.productId, (mergedQuantities.get(line.productId) || 0) + qty);
   }
 
-  // Fetch trusted prices from server catalog / Firestore
+  const db = getAdminFirestore();
   const verifiedItems = [];
   for (const [productId, quantity] of mergedQuantities.entries()) {
-    const trusted = await getTrustedProductFromServer(productId);
-    if (!trusted || trusted.status === 'draft') {
-      return {
-        status: 400,
-        payload: {
-          ok: false,
-          error: `Product "${productId}" is no longer available in the catalog.`,
-        },
-      };
+    let snapshot;
+    try { snapshot = await db.collection('products').doc(productId).get(); }
+    catch (err) {
+      console.error('[RazorpayCore] Firestore product read failed:', { productId, message: err instanceof Error ? err.message : 'Unknown error' });
+      return { status: 503, payload: { ok: false, error: 'We could not validate your cart. Please try again shortly.' } };
     }
-    if (!trusted.isAvailable || trusted.stock < quantity) {
-      return {
-        status: 400,
-        payload: {
-          ok: false,
-          error: `"${trusted.name}" only has ${trusted.stock} left in stock.`,
-        },
-      };
+    if (!snapshot.exists) return { status: 400, payload: { ok: false, error: 'A product in your cart is no longer available. Refresh your cart and try again.' } };
+    const product = snapshot.data() || {};
+    const price = Number(product.price);
+    const stock = Number(product.stock);
+    if (product.status === 'draft' || product.isAvailable === false || !Number.isFinite(price) || price <= 0) {
+      return { status: 400, payload: { ok: false, error: 'A product in your cart is no longer available.' } };
     }
-    const lineTotal = trusted.price * quantity;
+    if (!Number.isFinite(stock) || stock < quantity) return { status: 400, payload: { ok: false, error: String(product.name || 'This item') + ' does not have enough stock.' } };
     verifiedItems.push({
-      productId: trusted.id,
-      name: trusted.name,
-      price: trusted.price,
-      quantity,
-      lineTotal,
+      productId, name: String(product.name || 'Nursery Plant').slice(0, 160),
+      price: Math.round(price), quantity, lineTotal: Math.round(price) * quantity,
+      image: typeof product.image === 'string' ? product.image : '/images/indoor_plants.jpg',
     });
   }
 
   const subtotal = verifiedItems.reduce((sum, item) => sum + item.lineTotal, 0);
   const deliveryFee = calculateDeliveryFee(deliveryType, subtotal);
   const total = subtotal + deliveryFee;
-  // Convert rupees to integer INR paise (multiply by 100)
   const amountInPaise = Math.round(total * 100);
-
-  if (!Number.isInteger(amountInPaise) || amountInPaise < 100) {
-    return {
-      status: 400,
-      payload: { ok: false, error: 'Order total must be at least ₹1.00 (100 paise).' },
-    };
-  }
+  if (!Number.isSafeInteger(amountInPaise) || amountInPaise < 100) return { status: 400, payload: { ok: false, error: 'Order total must be at least ₹1.00.' } };
 
   let razorpayInstance;
-  try {
-    razorpayInstance = getRazorpayClient();
-  } catch (err) {
-    console.error(
-      '[RazorpayCore] Credentials check failed:',
-      err instanceof Error ? err.message : 'Unknown error'
-    );
-    return {
-      status: 503,
-      payload: {
-        ok: false,
-        code: 'RAZORPAY_NOT_CONFIGURED',
-        error: 'Online checkout is temporarily unavailable. Please try again in a moment or choose Nursery Pickup.',
-      },
-    };
+  try { razorpayInstance = getRazorpayClient(); }
+  catch (err) {
+    console.error('[RazorpayCore] Razorpay credentials unavailable:', err instanceof Error ? err.message : 'Unknown error');
+    return { status: 503, payload: { ok: false, code: 'RAZORPAY_NOT_CONFIGURED', error: 'Online checkout is temporarily unavailable. Please try again shortly.' } };
   }
 
-  // If an unpaid Razorpay order already exists for this orderId with the exact same server-calculated amount, reuse it
-  if (
-    existingRecord &&
-    existingRecord.paymentStatus === 'PENDING' &&
-    existingRecord.amountInPaise === amountInPaise &&
-    existingRecord.razorpayOrderId
-  ) {
-    return {
-      status: 200,
-      payload: {
-        ok: true,
-        keyId: razorpayInstance.keyId,
-        mode: razorpayInstance.mode,
-        orderId,
-        razorpayOrderId: existingRecord.razorpayOrderId,
-        amount: existingRecord.amountInPaise,
-        currency: 'INR',
-        calculatedSubtotal: subtotal,
-        calculatedDeliveryFee: deliveryFee,
-        calculatedTotal: total,
-        verifiedItems,
-      },
-    };
-  }
+  const orderRef = db.collection('orders').doc('GHN-' + db.collection('orders').doc().id);
+  const orderId = orderRef.id;
+  const customerName = String(body.customerName || '').trim().slice(0, 120);
+  const customerPhone = String(body.customerPhone || '').replace(/\D/g, '').slice(-10);
+  const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 500) : '';
+  const nowIso = new Date().toISOString();
+  const orderDocument = {
+    customerId, userId: customerId, customerName, customerPhone,
+    customerAddress: deliveryType === 'Nursery Pickup (Kawaimari)' ? 'Store Pickup' : 'Awaiting delivery address from Razorpay Magic Checkout',
+    items: verifiedItems.map(({ productId, name, price, quantity, image }) => ({ productId, name, price, quantity, image })),
+    subtotal, deliveryFee, total, deliveryType, paymentMethod: 'RAZORPAY', paymentStatus: 'PENDING',
+    paymentAmountInPaise: amountInPaise, paymentSubtotal: subtotal, paymentDeliveryFee: deliveryFee,
+    status: 'Pending', notes: notes || null, date: nowIso,
+    timeline: [{ status: 'Pending', at: nowIso, note: 'Order created securely — awaiting payment verification' }],
+    createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+  };
 
   try {
-    // Magic Checkout requires item-level data and the subtotal in paise.
-    // The Razorpay order amount also includes the separately disclosed delivery fee.
-    const lineItemsTotalInPaise = Math.round(subtotal * 100);
-    const shippingFeeInPaise = Math.round(deliveryFee * 100);
+    await orderRef.create(orderDocument);
     const magicLineItems = verifiedItems.map((item) => ({
-      type: 'e-commerce',
-      sku: String(item.productId).slice(0, 40),
-      variant_id: String(item.productId).slice(0, 40),
-      price: Math.round(item.price * 100),
-      offer_price: Math.round(item.price * 100),
-      tax_amount: 0,
-      quantity: item.quantity,
-      name: String(item.name).slice(0, 255),
-      description: String(item.name).slice(0, 255),
+      type: 'e-commerce', sku: String(item.productId).slice(0, 40), variant_id: String(item.productId).slice(0, 40),
+      price: Math.round(item.price * 100), offer_price: Math.round(item.price * 100), tax_amount: 0,
+      quantity: item.quantity, name: String(item.name).slice(0, 255), description: String(item.name).slice(0, 255),
     }));
-
     const rzpOrder = await razorpayInstance.client.orders.create({
-      amount: amountInPaise,
-      currency: 'INR',
-      receipt: orderId.slice(0, 40),
-      line_items_total: lineItemsTotalInPaise,
-      line_items: magicLineItems,
-      ...(shippingFeeInPaise > 0 ? { shipping_fee: shippingFeeInPaise } : {}),
-      notes: {
-        nurseryOrderId: orderId.slice(0, 40),
-        deliveryType: String(deliveryType).slice(0, 60),
-        customerName: String(body.customerName || '').slice(0, 80),
-        customerPhone: String(body.customerPhone || '').slice(0, 20),
-        itemsCount: String(verifiedItems.reduce((s, i) => s + i.quantity, 0)),
-      },
+      amount: amountInPaise, currency: 'INR', receipt: orderId.slice(0, 40),
+      line_items_total: Math.round(subtotal * 100), line_items: magicLineItems,
+      ...(deliveryFee > 0 ? { shipping_fee: Math.round(deliveryFee * 100) } : {}),
+      notes: { nurseryOrderId: orderId.slice(0, 40), deliveryType: String(deliveryType).slice(0, 60), itemsCount: String(verifiedItems.reduce((s, i) => s + i.quantity, 0)) },
     });
-
-    await getAdminFirestore().collection('orders').doc(orderId).update({
-      paymentMethod: 'RAZORPAY', paymentStatus: 'PENDING', razorpayOrderId: rzpOrder.id,
-      paymentAmountInPaise: amountInPaise, paymentSubtotal: subtotal, paymentDeliveryFee: deliveryFee,
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-
-    const nowIso = new Date().toISOString();
-    const record = {
-      orderId,
-      razorpayOrderId: rzpOrder.id,
-      amountInPaise,
-      subtotal,
-      deliveryFee,
-      total,
-      currency: 'INR',
-      paymentStatus: 'PENDING',
-      createdAt: existingRecord?.createdAt || nowIso,
-      updatedAt: nowIso,
-    };
-
+    await orderRef.update({ razorpayOrderId: rzpOrder.id, updatedAt: FieldValue.serverTimestamp() });
+    const record = { orderId, razorpayOrderId: rzpOrder.id, amountInPaise, subtotal, deliveryFee, total, currency: 'INR', paymentStatus: 'PENDING', createdAt: nowIso, updatedAt: nowIso };
     orderLedgerByOrderId.set(orderId, record);
     orderIdByRazorpayOrderId.set(rzpOrder.id, orderId);
-
-    return {
-      status: 200,
-      payload: {
-        ok: true,
-        keyId: razorpayInstance.keyId,
-        mode: razorpayInstance.mode,
-        orderId,
-        razorpayOrderId: rzpOrder.id,
-        amount: amountInPaise,
-        currency: 'INR',
-        calculatedSubtotal: subtotal,
-        calculatedDeliveryFee: deliveryFee,
-        calculatedTotal: total,
-        verifiedItems,
-      },
-    };
+    return { status: 200, payload: { ok: true, orderId, razorpayOrderId: rzpOrder.id, amount: amountInPaise, keyId: razorpayInstance.keyId, currency: 'INR', calculatedSubtotal: subtotal, calculatedDeliveryFee: deliveryFee, calculatedTotal: total, verifiedItems } };
   } catch (err) {
-    const rzpDesc =
-      err && typeof err === 'object' && 'error' in err && err.error
-        ? err.error.description || err.error.reason || err.error.code
-        : null;
-    const statusCode =
-      err && typeof err === 'object' && 'statusCode' in err
-        ? Number(err.statusCode)
-        : 502;
-    const message =
-      rzpDesc ||
-      (err instanceof Error ? err.message : 'Failed to create Razorpay order.');
-
-    console.error('[RazorpayCore] Razorpay orders.create error:', {
-      orderId,
-      amountInPaise,
-      statusCode,
-      message,
-    });
-
-    return {
-      status: statusCode >= 400 && statusCode < 600 ? statusCode : 502,
-      payload: {
-        ok: false,
-        code: 'RAZORPAY_API_ERROR',
-        error: `Razorpay Order Creation Failed: ${message}`,
-      },
-    };
+    console.error('[RazorpayCore] Secure order creation failed:', { orderId, amountInPaise, message: err instanceof Error ? err.message : 'Unknown error', stack: err instanceof Error ? err.stack : undefined });
+    try { await orderRef.update({ paymentStatus: 'FAILED', updatedAt: FieldValue.serverTimestamp() }); } catch (updateErr) { console.error('[RazorpayCore] Could not mark failed pending order:', updateErr instanceof Error ? updateErr.message : 'Unknown error'); }
+    const status = err && typeof err === 'object' && 'statusCode' in err ? Number(err.statusCode) : 502;
+    return { status: status >= 400 && status < 600 ? status : 502, payload: { ok: false, code: 'ORDER_CREATION_FAILED', error: 'We could not start secure checkout. Please try again.' } };
   }
 }
 
@@ -612,6 +455,25 @@ export async function verifyRazorpayPaymentHandler(body) {
       },
     };
   }
+
+  let verifiedUid = null;
+  if (typeof body.idToken === 'string' && body.idToken.trim()) {
+    try { verifiedUid = (await getAdminAuth().verifyIdToken(body.idToken.trim(), true)).uid; }
+    catch (err) {
+      console.error('[RazorpayCore] Verification ID token rejected:', err instanceof Error ? err.message : 'Unknown error');
+      return { status: 401, payload: { ok: false, verified: false, error: 'Your sign-in session expired. Please sign in again.' } };
+    }
+  }
+  let persistedOrderSnapshot;
+  try { persistedOrderSnapshot = await getAdminFirestore().collection('orders').doc(orderId).get(); }
+  catch (err) {
+    console.error('[RazorpayCore] Order lookup before payment verification failed:', err instanceof Error ? err.message : 'Unknown error');
+    return { status: 503, payload: { ok: false, verified: false, error: 'We could not load your order for verification. Please try again shortly.' } };
+  }
+  if (!persistedOrderSnapshot.exists) return { status: 404, payload: { ok: false, verified: false, error: 'The order for this payment could not be found.' } };
+  const persistedOrderData = persistedOrderSnapshot.data() || {};
+  if (persistedOrderData.razorpayOrderId !== rzpOrderId) return { status: 400, payload: { ok: false, verified: false, error: 'This payment does not match the saved nursery order.' } };
+  if (verifiedUid && persistedOrderData.customerId && persistedOrderData.customerId !== verifiedUid) return { status: 403, payload: { ok: false, verified: false, error: 'This order belongs to a different signed-in account.' } };
 
   let razorpayInstance;
   try {
@@ -744,6 +606,23 @@ export async function verifyRazorpayPaymentHandler(body) {
 
     const persisted = await persistVerifiedPayment({ orderId: resolvedOrderId, razorpayOrderId: rzpOrderId, razorpayPaymentId: rzpPaymentId, razorpaySignature: rzpSignature, payment, razorpayOrder, source: 'checkout_verification' });
     processedPaymentIds.add(rzpPaymentId);
+    const savedSnapshot = await getAdminFirestore().collection('orders').doc(resolvedOrderId).get();
+    const savedData = savedSnapshot.data() || {};
+    const savedOrder = {
+      id: resolvedOrderId, date: savedData.date || new Date().toISOString(),
+      customerId: savedData.customerId || undefined,
+      customerName: persisted.customerDetails.customerName || savedData.customerName || '',
+      customerPhone: persisted.customerDetails.customerPhone || savedData.customerPhone || '',
+      customerAddress: persisted.customerDetails.customerAddress || savedData.customerAddress || '',
+      pincode: persisted.customerDetails.pincode || savedData.pincode || undefined,
+      items: Array.isArray(savedData.items) ? savedData.items : [],
+      subtotal: Number(savedData.subtotal || 0), deliveryFee: Number(savedData.deliveryFee || 0), total: Number(savedData.total || 0),
+      deliveryType: savedData.deliveryType, paymentMethod: 'RAZORPAY', paymentStatus: 'PAID',
+      razorpayOrderId: rzpOrderId, razorpayPaymentId: rzpPaymentId, razorpaySignature: rzpSignature,
+      status: savedData.status || 'Pending', notes: savedData.notes || undefined,
+      timeline: Array.isArray(savedData.timeline) ? savedData.timeline : [],
+    };
+
     const nowIso = new Date().toISOString();
 
     if (existingRecord) {
@@ -781,6 +660,7 @@ export async function verifyRazorpayPaymentHandler(body) {
         method: payment.method,
         amountPaid: Math.round(Number(payment.amount) / 100),
         alreadyProcessed: Boolean(persisted.alreadyProcessed),
+        savedOrder,
         customerDetails: {
           name: persisted.customerDetails.customerName,
           contact: persisted.customerDetails.customerPhone,
