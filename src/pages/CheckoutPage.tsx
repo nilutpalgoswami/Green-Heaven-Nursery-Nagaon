@@ -105,11 +105,6 @@ export const CheckoutPage: React.FC = () => {
     setAuthModalOpen,
   } = useNursery();
 
-  const [name, setName] = useState(customerUser?.name ?? '');
-  const [phone, setPhone] = useState(customerUser?.phone ?? '');
-  const [pin, setPin] = useState(customerUser?.defaultPincode ?? '');
-  const [addr, setAddr] = useState(customerUser?.defaultAddress ?? '');
-  const [landmark, setLandmark] = useState('');
   const [notes, setNotes] = useState('');
   const [delivery, setDelivery] = useState<DeliveryType>('Local Delivery (Nagaon)');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -126,15 +121,6 @@ export const CheckoutPage: React.FC = () => {
   const [loginPhone, setLoginPhone] = useState('');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginErr, setLoginErr] = useState('');
-
-  React.useEffect(() => {
-    if (customerUser) {
-      setName((prev) => prev || customerUser.name);
-      setPhone((prev) => prev || customerUser.phone);
-      setPin((prev) => prev || (customerUser.defaultPincode ?? ''));
-      setAddr((prev) => prev || (customerUser.defaultAddress ?? ''));
-    }
-  }, [customerUser]);
 
   if (cart.length === 0) {
     return (
@@ -292,55 +278,19 @@ export const CheckoutPage: React.FC = () => {
   const pickup = delivery === 'Nursery Pickup (Kawaimari)';
   const fee = deliveryFeeFor(delivery, cartTotal);
   const total = cartTotal + fee;
-  const svc = pin.length === 6 ? checkPincode(pin) : null;
-
   const pickDelivery = (d: DeliveryType) => {
     setDelivery(d);
     setActiveOrderId(null);
   };
 
-  const validate = () => {
-    const e: Record<string, string> = {};
-    if (name.trim().length < 2) e.name = 'Enter your full name';
-    if (!isValidPhone(phone)) e.phone = 'Enter a valid 10-digit Indian mobile number';
-    if (!pickup && !cartHasOnlyServices) {
-      if (!isValidPincode(pin)) {
-        e.pin = 'Enter a valid 6-digit Indian PIN code';
-      } else if (
-        delivery === 'Local Delivery (Nagaon)' &&
-        !pin.startsWith('7820')
-      ) {
-        e.pin =
-          'Nagaon Local Delivery is for Nagaon PIN codes (7820xx). Select All-India / Assam Courier for your PIN.';
-      }
-      if (addr.trim().length < 6)
-        e.addr = 'Enter your complete delivery address (house, street, area)';
-    }
-    setErrors(e);
-    return Object.keys(e).length === 0;
-  };
-
-  const buildFullAddress = () =>
-    pickup || cartHasOnlyServices
-      ? `Store Pickup / Visit: ${SHOP.address}`
-      : [
-          addr.trim(),
-          landmark.trim() && `Landmark: ${landmark.trim()}`,
-          `PIN ${pin}`,
-        ]
-          .filter(Boolean)
-          .join(', ');
+  const buildFullAddress = () => pickup || cartHasOnlyServices
+    ? `Store Pickup / Visit: ${SHOP.address}`
+    : 'Awaiting delivery address from Razorpay Magic Checkout';
 
   const handleRazorpayCheckout = async () => {
     if (isProcessingPayment) return;
     setFormError('');
     setPaymentErrorBanner(null);
-
-    if (!validate()) {
-      setFormError('Please review the highlighted fields before proceeding to payment.');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
 
     const orderLines = cart.map((c) => ({ productId: c.product.id, quantity: c.quantity }));
     const fullAddress = buildFullAddress();
@@ -353,8 +303,8 @@ export const CheckoutPage: React.FC = () => {
     let currentOrderId = activeOrderId;
     if (!currentOrderId) {
       const placed = placeOrder({
-        customerName: name,
-        customerPhone: phone,
+        customerName: customerUser?.name || 'Awaiting Magic Checkout',
+        customerPhone: customerUser?.phone || 'Awaiting Magic Checkout',
         customerAddress: fullAddress,
         pincode: pickup ? undefined : pin,
         lines: orderLines,
@@ -381,8 +331,8 @@ export const CheckoutPage: React.FC = () => {
       orderId: currentOrderId,
       lines: orderLines,
       deliveryType: delivery,
-      customerName: name.trim(),
-      customerPhone: phone.trim(),
+      customerName: customerUser?.name?.trim() || '',
+      customerPhone: customerUser?.phone?.trim() || '',
     });
 
     if (serverOrder.alreadyPaid) {
@@ -430,8 +380,8 @@ export const CheckoutPage: React.FC = () => {
       amountInPaise: serverOrder.amount,
       currency: serverOrder.currency || 'INR',
       nurseryOrderId: currentOrderId,
-      customerName: name.trim(),
-      customerPhone: phone.trim(),
+      customerName: customerUser?.name?.trim() || '',
+      customerPhone: customerUser?.phone?.trim() || '',
       customerEmail: customerUser.email || firebaseUser?.email || undefined,
       description: `Order ${currentOrderId} · ${cart.length} item(s)`,
       onVerifiedSuccess: async (verified) => {
@@ -442,6 +392,16 @@ export const CheckoutPage: React.FC = () => {
           razorpayOrderId: verified.razorpayOrderId || serverOrder.razorpayOrderId,
           razorpayPaymentId: verified.razorpayPaymentId,
           razorpaySignature: verified.razorpaySignature,
+          customerName: verified.customerDetails?.name || customerUser?.name || 'Customer',
+          customerPhone: verified.customerDetails?.contact || customerUser?.phone || '',
+          customerAddress: verified.customerDetails?.shippingAddress
+            ? [verified.customerDetails.shippingAddress.line1, verified.customerDetails.shippingAddress.line2,
+                verified.customerDetails.shippingAddress.landmark ? `Landmark: ${verified.customerDetails.shippingAddress.landmark}` : '',
+                verified.customerDetails.shippingAddress.city, verified.customerDetails.shippingAddress.state,
+                verified.customerDetails.shippingAddress.zipcode ? `PIN ${verified.customerDetails.shippingAddress.zipcode}` : '']
+                .filter(Boolean).join(', ')
+            : fullAddress,
+          pincode: verified.customerDetails?.shippingAddress?.zipcode || undefined,
           note: `Razorpay payment verified (${verified.razorpayPaymentId})`,
           clearCartLines: orderLines,
         });
@@ -558,163 +518,18 @@ export const CheckoutPage: React.FC = () => {
           </div>
         )}
 
-        {/* Step 1: Contact */}
-        <Section n={1} title="Customer Contact Details">
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="name" className="block text-xs font-semibold text-[#181C18] mb-1">
-                Full Name *
-              </label>
-              <input
-                id="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoComplete="name"
-                placeholder="Enter your full name"
-                className={field}
-              />
-              <Err msg={errors.name} />
-            </div>
-            <div>
-              <label htmlFor="phone" className="block text-xs font-semibold text-[#181C18] mb-1">
-                Mobile / WhatsApp Number *
-              </label>
-              <input
-                id="phone"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                inputMode="numeric"
-                autoComplete="tel-national"
-                placeholder="10-digit mobile number"
-                className={`${field} tabular-nums`}
-              />
-              <Err msg={errors.phone} />
-            </div>
+        <Section n={1} title="Delivery Method">
+          <div className="space-y-2.5">
+            {!cartHasOnlyServices && <>
+              <Radio name="delivery_method" checked={delivery === 'Local Delivery (Nagaon)'} onChange={() => pickDelivery('Local Delivery (Nagaon)')} title="Nagaon Local Nursery Delivery" sub="For eligible Nagaon addresses; enter your PIN inside Razorpay checkout." right={cartTotal >= FREE_DELIVERY_ABOVE ? 'FREE' : inr(LOCAL_DELIVERY_FEE)} />
+              <Radio name="delivery_method" checked={delivery === 'Express Courier (Assam)'} onChange={() => pickDelivery('Express Courier (Assam)')} title="Assam & All-India Prepaid Courier" sub="Enter your full delivery address and PIN directly inside Razorpay Magic Checkout." right={inr(COURIER_FEE)} />
+            </>}
+            <Radio name="delivery_method" checked={pickup || cartHasOnlyServices} onChange={() => pickDelivery('Nursery Pickup (Kawaimari)')} title={cartHasOnlyServices ? 'On-Site Garden Consultation' : 'Direct Nursery Pickup (Kawaimari, Haibargaon)'} sub={SHOP.address} right="FREE" />
           </div>
         </Section>
-
-        {/* Step 2: Delivery */}
-        <Section n={2} title="Delivery Method & Shipping Address">
-          <div className="space-y-2.5">
-            {!cartHasOnlyServices && (
-              <>
-                <Radio
-                  name="delivery_method"
-                  checked={delivery === 'Local Delivery (Nagaon)'}
-                  onChange={() => pickDelivery('Local Delivery (Nagaon)')}
-                  title="Nagaon Local Nursery Delivery (PIN 7820xx)"
-                  sub="Direct doorstep delivery in Nagaon · 1–2 days"
-                  right={cartTotal >= FREE_DELIVERY_ABOVE ? 'FREE' : inr(LOCAL_DELIVERY_FEE)}
-                />
-                <Radio
-                  name="delivery_method"
-                  checked={delivery === 'Express Courier (Assam)'}
-                  onChange={() => pickDelivery('Express Courier (Assam)')}
-                  title="Assam & All-India Live-Plant Safe Courier"
-                  sub="Breathable packaging across Assam & All India · 3–7 days"
-                  right={inr(COURIER_FEE)}
-                />
-              </>
-            )}
-            <Radio
-              name="delivery_method"
-              checked={pickup || cartHasOnlyServices}
-              onChange={() => pickDelivery('Nursery Pickup (Kawaimari)')}
-              title={
-                cartHasOnlyServices
-                  ? 'On-Site Garden Consultation (We will coordinate by phone)'
-                  : 'Direct Nursery Pickup (Kawaimari, Haibargaon)'
-              }
-              sub={SHOP.address}
-              right="FREE"
-            />
-          </div>
-
-          {!pickup && !cartHasOnlyServices && (
-            <div className="grid sm:grid-cols-2 gap-4 pt-2">
-              <div>
-                <label htmlFor="pin" className="block text-xs font-semibold text-[#181C18] mb-1">
-                  6-Digit PIN Code (All India) *
-                </label>
-                <input
-                  id="pin"
-                  type="text"
-                  value={pin}
-                  onChange={(e) => {
-                    const nextPin = e.target.value.replace(/\D/g, '').slice(0, 6);
-                    setPin(nextPin);
-                    if (
-                      nextPin.length === 6 &&
-                      !nextPin.startsWith('7820') &&
-                      delivery === 'Local Delivery (Nagaon)'
-                    ) {
-                      pickDelivery('Express Courier (Assam)');
-                    }
-                  }}
-                  inputMode="numeric"
-                  autoComplete="postal-code"
-                  placeholder="e.g. 782002"
-                  className={`${field} tabular-nums`}
-                />
-                {svc?.ok && (
-                  <p className="text-xs text-[#1E7E4E] mt-1 flex items-center gap-1">
-                    <Check className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {svc.eta} · {svc.label}
-                    </span>
-                  </p>
-                )}
-                <Err msg={errors.pin} />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="landmark"
-                  className="block text-xs font-semibold text-[#181C18] mb-1"
-                >
-                  Landmark (optional)
-                </label>
-                <input
-                  id="landmark"
-                  type="text"
-                  value={landmark}
-                  onChange={(e) => setLandmark(e.target.value)}
-                  placeholder="Near school, road, or market"
-                  className={field}
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label htmlFor="addr" className="block text-xs font-semibold text-[#181C18] mb-1">
-                  Full Delivery Address (House No., Street, Area, Town/City) *
-                </label>
-                <textarea
-                  id="addr"
-                  rows={2}
-                  value={addr}
-                  onChange={(e) => setAddr(e.target.value)}
-                  autoComplete="street-address"
-                  placeholder="House/Flat No., Street, Locality, City, State"
-                  className={field}
-                />
-                <Err msg={errors.addr} />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="notes" className="block text-xs font-semibold text-[#181C18] mb-1">
-              Special Packing / Sapling Instructions (optional)
-            </label>
-            <input
-              id="notes"
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Gift note or preferred delivery time window"
-              className={field}
-            />
-          </div>
+        <Section n={2} title="Customer Details & Delivery Address">
+          <div className="rounded-xl border border-[#DCE8DD] bg-[#F5F8F3] p-4 text-sm text-[#244B32]">Enter your name, mobile number and complete delivery address directly in Razorpay Magic Checkout. Verified details will be saved to your order after payment confirmation.</div>
+          <div><label htmlFor="notes" className="block text-xs font-semibold text-[#181C18] mb-1">Special Packing / Sapling Instructions (optional)</label><input id="notes" type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional order instructions" className={field} /></div>
         </Section>
 
         {/* Step 3: Payment Method (Razorpay Magic Checkout Only) */}
