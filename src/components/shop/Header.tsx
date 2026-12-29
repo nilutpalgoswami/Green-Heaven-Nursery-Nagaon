@@ -30,9 +30,11 @@ export const Header: React.FC = () => {
     clearRecentSearches,
     setCartDrawerOpen,
     customerUser,
+    firebaseUser,
     setAuthModalOpen,
   } = useNursery();
 
+  const isAdminAccount = firebaseUser?.email?.trim().toLowerCase() === 'abhiraj48411@gmail.com' && firebaseUser.emailVerified;
   const [q, setQ] = useState('');
   const [focus, setFocus] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -424,6 +426,15 @@ export const Header: React.FC = () => {
               </span>
             </button>
 
+            {isAdminAccount && (
+              <Link
+                to="/admin"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[6px] bg-[#E8F5E9] text-[#0F4229] text-xs font-bold hover:bg-[#D7EED9] transition-colors whitespace-nowrap"
+              >
+                Admin Portal
+              </Link>
+            )}
+
             {/* Cart Button */}
             <button
               type="button"
@@ -541,6 +552,16 @@ export const Header: React.FC = () => {
                 </span>
                 <span className="text-xs text-[#348E38]">{customerUser ? 'Edit' : 'Sign In →'}</span>
               </button>
+
+              {isAdminAccount && (
+                <Link
+                  to="/admin"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-full flex items-center justify-center gap-2 p-3 rounded-[8px] bg-[#0F4229] text-white font-bold shadow-sm"
+                >
+                  Admin Portal
+                </Link>
+              )}
 
               {/* Categories Accordion */}
               <div>
