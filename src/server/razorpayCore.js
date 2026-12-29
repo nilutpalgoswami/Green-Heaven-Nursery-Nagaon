@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import RazorpayPkg from 'razorpay';
+import { FieldValue, getAdminFirestore } from './firebaseAdmin.js';
 
 // Handle both native ESM import and CommonJS default interop in @vercel/node
 const Razorpay =
@@ -9,8 +10,6 @@ const Razorpay =
     ? RazorpayPkg.default
     : RazorpayPkg;
 
-const FIREBASE_PROJECT_ID = 'neural-mix-fsmzh';
-const FIRESTORE_DATABASE_ID = 'ai-studio-9e7552a2-bf73-46bc-91a0-957132ff3cde';
 
 const FREE_DELIVERY_ABOVE = 600;
 const LOCAL_DELIVERY_FEE = 40;
@@ -222,88 +221,92 @@ function calculateDeliveryFee(type, subtotal) {
   return COURIER_FEE;
 }
 
-/**
- * Fetches trusted product price and stock from Firestore REST API (publicly readable for published products),
- * falling back to the baseline server catalog if the product doc has not been migrated to Firestore yet.
- */
 async function getTrustedProductFromServer(productId) {
-  if (!productId || !/^[a-zA-Z0-9_-]{1,128}$/.test(productId)) {
-    return null;
-  }
-
+  if (!productId || !/^[a-zA-Z0-9_-]{1,128}$/.test(productId)) return null;
   try {
-    const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/${FIRESTORE_DATABASE_ID}/documents/products/${encodeURIComponent(
-      productId
-    )}`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
-    const res = await fetch(url, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-
-    if (res.ok) {
-      const docJson = await res.json();
-      const f = docJson && docJson.fields;
-      if (f) {
-        const rawPrice =
-          f.price?.doubleValue !== undefined
-            ? Number(f.price.doubleValue)
-            : f.price?.integerValue !== undefined
-            ? Number(f.price.integerValue)
-            : NaN;
-        const rawStock =
-          f.stock?.integerValue !== undefined
-            ? Number(f.stock.integerValue)
-            : f.stock?.doubleValue !== undefined
-            ? Number(f.stock.doubleValue)
-            : 10;
-        const name =
-          f.name?.stringValue ||
-          BASE_CATALOG_MAP.get(productId)?.name ||
-          'Nursery Plant';
-        const status = f.status?.stringValue === 'draft' ? 'draft' : 'published';
-        const isAvailable =
-          typeof f.isAvailable?.booleanValue === 'boolean'
-            ? f.isAvailable.booleanValue
-            : rawStock > 0;
-
-        if (Number.isFinite(rawPrice) && rawPrice > 0) {
-          return {
-            id: productId,
-            name,
-            price: Math.round(rawPrice),
-            stock: Math.max(0, Math.round(rawStock)),
-            isAvailable,
-            status,
-          };
-        }
-      }
+    const snap = await getAdminFirestore().collection('products').doc(productId).get();
+    if (snap.exists) {
+      const d = snap.data() || {};
+      const price = Number(d.price);
+      const stock = Number.isFinite(Number(d.stock)) ? Number(d.stock) : 10;
+      if (Number.isFinite(price) && price > 0) return {
+        id: productId,
+        name: typeof d.name === 'string' ? d.name : BASE_CATALOG_MAP.get(productId)?.name || 'Nursery Plant',
+        price: Math.round(price),
+        stock: Math.max(0, Math.round(stock)),
+        isAvailable: typeof d.isAvailable === 'boolean' ? d.isAvailable : stock > 0,
+        status: d.status === 'draft' ? 'draft' : 'published',
+      };
     }
   } catch (err) {
-    console.warn(
-      `[RazorpayCore] Firestore REST lookup fallback for product ${productId}:`,
-      err instanceof Error ? err.message : 'fetch error'
-    );
+    console.warn('[RazorpayCore] Admin Firestore product lookup fallback:', { productId, message: err instanceof Error ? err.message : 'lookup failed' });
   }
-
   const base = BASE_CATALOG_MAP.get(productId);
-  if (!base) return null;
+  return base ? { id: base.id, name: base.name, price: Math.round(base.price), stock: base.stock, isAvailable: base.stock > 0, status: 'published' } : null;
+}
 
-  return {
-    id: base.id,
-    name: base.name,
-    price: Math.round(base.price),
-    stock: base.stock,
-    isAvailable: base.stock > 0,
-    status: 'published',
-  };
+function normalizeShippingDetails(order, payment) {
+  const oc = order?.customer_details || {};
+  const pc = payment?.customer_details || {};
+  const address = oc.shipping_address || pc.shipping_address || order?.shipping_address || payment?.shipping_address || {};
+  const name = String(oc.name || address.name || pc.name || payment?.notes?.customerName || order?.notes?.customerName || '').trim();
+  const phone = String(oc.contact || address.contact || pc.contact || payment?.contact || order?.notes?.customerPhone || '').trim();
+  const email = String(oc.email || pc.email || payment?.email || '').trim();
+  const pincode = String(address.zipcode || address.pincode || address.postal_code || '').replace(/\D/g, '').slice(0, 6);
+  const parts = [address.line1, address.line2, address.landmark ? 'Landmark: ' + address.landmark : '', address.city, address.state, pincode ? 'PIN ' + pincode : '', address.country].filter((v) => typeof v === 'string' && v.trim());
+  return { customerName: name, customerPhone: phone, customerEmail: email, shippingAddress: address, customerAddress: parts.join(', ').slice(0, 600), pincode };
+}
+
+async function persistVerifiedPayment({ orderId, razorpayOrderId, razorpayPaymentId, razorpaySignature, payment, razorpayOrder, source }) {
+  const db = getAdminFirestore();
+  const orderRef = db.collection('orders').doc(orderId);
+  const paymentRef = db.collection('payment_records').doc(razorpayPaymentId);
+  const customer = normalizeShippingDetails(razorpayOrder, payment);
+  return db.runTransaction(async (tx) => {
+    const [orderSnapshot, paymentSnapshot] = await Promise.all([tx.get(orderRef), tx.get(paymentRef)]);
+    if (!orderSnapshot.exists) throw new Error('Order ' + orderId + ' does not exist in Firestore; refusing to confirm payment.');
+    const stored = orderSnapshot.data() || {};
+    const expectedAmount = Number(stored.paymentAmountInPaise);
+    if (!Number.isSafeInteger(expectedAmount) || expectedAmount < 100 || expectedAmount !== Number(payment.amount)) {
+      throw new Error('Captured payment amount does not match the server-calculated Firestore order amount.');
+    }
+    if (paymentSnapshot.exists) {
+      const prior = paymentSnapshot.data() || {};
+      if (prior.orderId !== orderId || prior.razorpayOrderId !== razorpayOrderId) throw new Error('Payment ID is already linked to another order.');
+      return { alreadyProcessed: true, customerDetails: customer };
+    }
+    const alreadyPaid = stored.paymentStatus === 'PAID';
+    const samePayment = stored.razorpayPaymentId === razorpayPaymentId;
+    const duplicateCapture = alreadyPaid && !samePayment;
+    const now = FieldValue.serverTimestamp();
+    tx.create(paymentRef, {
+      orderId, customerId: stored.customerId || null, razorpayOrderId, razorpayPaymentId,
+      razorpaySignature: razorpaySignature || null, amountInPaise: Number(payment.amount),
+      amount: Number(payment.amount) / 100, currency: String(payment.currency || 'INR').toUpperCase(),
+      method: String(payment.method || ''), status: duplicateCapture ? 'PAID_DUPLICATE_REVIEW' : 'PAID', source,
+      customerName: customer.customerName || stored.customerName || '',
+      customerPhone: customer.customerPhone || stored.customerPhone || '',
+      customerEmail: customer.customerEmail,
+      shippingAddress: customer.shippingAddress || {},
+      customerAddress: customer.customerAddress || stored.customerAddress || '',
+      pincode: customer.pincode || stored.pincode || '',
+      createdAt: now, updatedAt: now,
+    });
+    if (!alreadyPaid || samePayment) {
+      const update = { paymentMethod: 'RAZORPAY', paymentStatus: 'PAID', razorpayOrderId, razorpayPaymentId, razorpaySignature: razorpaySignature || null, paymentVerifiedAt: now, updatedAt: now };
+      if (customer.customerName) update.customerName = customer.customerName.slice(0, 120);
+      if (customer.customerPhone) update.customerPhone = customer.customerPhone.replace(/\D/g, '').slice(-10);
+      if (customer.customerEmail) update.customerEmail = customer.customerEmail.slice(0, 160);
+      if (customer.customerAddress) update.customerAddress = customer.customerAddress;
+      if (customer.pincode) update.pincode = customer.pincode;
+      tx.update(orderRef, update);
+    }
+    return { alreadyProcessed: false, duplicateCapture, customerDetails: customer };
+  });
 }
 
 function safeCompareHexSignature(expectedHex, receivedHex) {
-  if (!expectedHex || !receivedHex) return false;
+  if (!expectedHex || !receivedHex || !/^[a-f0-9]{64}$/i.test(String(receivedHex))) return false;
   const expectedBuf = Buffer.from(String(expectedHex), 'utf8');
   const receivedBuf = Buffer.from(String(receivedHex), 'utf8');
   if (expectedBuf.length !== receivedBuf.length) return false;
@@ -325,6 +328,14 @@ export async function createRazorpayOrderHandler(body) {
       payload: { ok: false, error: 'A valid orderId is required.' },
     };
   }
+
+  // Validate the persisted order and block repeat charges across serverless instances.
+  let storedOrderSnapshot;
+  try { storedOrderSnapshot = await getAdminFirestore().collection('orders').doc(orderId).get(); }
+  catch (err) { console.error('[RazorpayCore] Firestore order preflight failed:', err instanceof Error ? err.message : 'Unknown error'); return { status: 503, payload: { ok: false, error: 'Online checkout is temporarily unavailable. Please try again shortly.' } }; }
+  if (!storedOrderSnapshot.exists) return { status: 409, payload: { ok: false, error: 'Your order could not be found. Please refresh your cart and try again.' } };
+  const storedOrderData = storedOrderSnapshot.data() || {};
+  if (storedOrderData.paymentStatus === 'PAID') return { status: 200, payload: { ok: true, alreadyPaid: true, orderId, razorpayOrderId: storedOrderData.razorpayOrderId || '', razorpayPaymentId: storedOrderData.razorpayPaymentId || '' } };
 
   // Prevent duplicate payment for an already-paid order
   const existingRecord = orderLedgerByOrderId.get(orderId);
@@ -497,6 +508,12 @@ export async function createRazorpayOrderHandler(body) {
         customerPhone: String(body.customerPhone || '').slice(0, 20),
         itemsCount: String(verifiedItems.reduce((s, i) => s + i.quantity, 0)),
       },
+    });
+
+    await getAdminFirestore().collection('orders').doc(orderId).update({
+      paymentMethod: 'RAZORPAY', paymentStatus: 'PENDING', razorpayOrderId: rzpOrder.id,
+      paymentAmountInPaise: amountInPaise, paymentSubtotal: subtotal, paymentDeliveryFee: deliveryFee,
+      updatedAt: FieldValue.serverTimestamp(),
     });
 
     const nowIso = new Date().toISOString();
@@ -725,6 +742,7 @@ export async function verifyRazorpayPaymentHandler(body) {
       };
     }
 
+    const persisted = await persistVerifiedPayment({ orderId: resolvedOrderId, razorpayOrderId: rzpOrderId, razorpayPaymentId: rzpPaymentId, razorpaySignature: rzpSignature, payment, razorpayOrder, source: 'checkout_verification' });
     processedPaymentIds.add(rzpPaymentId);
     const nowIso = new Date().toISOString();
 
@@ -762,11 +780,14 @@ export async function verifyRazorpayPaymentHandler(body) {
         razorpaySignature: rzpSignature,
         method: payment.method,
         amountPaid: Math.round(Number(payment.amount) / 100),
+        alreadyProcessed: Boolean(persisted.alreadyProcessed),
         customerDetails: {
-          name: String(razorpayOrder.customer_details?.name || ''),
-          contact: String(razorpayOrder.customer_details?.contact || ''),
-          email: String(razorpayOrder.customer_details?.email || ''),
-          shippingAddress: razorpayOrder.customer_details?.shipping_address || null,
+          name: persisted.customerDetails.customerName,
+          contact: persisted.customerDetails.customerPhone,
+          email: persisted.customerDetails.customerEmail,
+          shippingAddress: persisted.customerDetails.shippingAddress,
+          pincode: persisted.customerDetails.pincode,
+          formattedAddress: persisted.customerDetails.customerAddress,
         },
       },
     };
@@ -847,27 +868,43 @@ export async function razorpayWebhookHandler(rawBody, signatureHeader, eventIdHe
     };
   }
 
-  if (eventIdHeader) {
-    processedWebhookEvents.add(eventIdHeader);
-  }
-
   const eventType = eventData.event || '';
   const paymentEntity = eventData.payload?.payment?.entity;
   const orderEntity = eventData.payload?.order?.entity;
 
   const rzpOrderId = paymentEntity?.order_id || orderEntity?.id || '';
   const rzpPaymentId = paymentEntity?.id || '';
-  const nurseryOrderId =
+  let nurseryOrderId =
     orderEntity?.receipt ||
     paymentEntity?.notes?.nurseryOrderId ||
+    orderEntity?.notes?.nurseryOrderId ||
     (rzpOrderId ? orderIdByRazorpayOrderId.get(rzpOrderId) : '') ||
     '';
+  if (!nurseryOrderId && rzpOrderId) {
+    try {
+      const matches = await getAdminFirestore().collection('orders').where('razorpayOrderId', '==', rzpOrderId).limit(1).get();
+      if (!matches.empty) nurseryOrderId = matches.docs[0].id;
+    } catch (err) { console.error('[RazorpayCore] Webhook order lookup failed:', err instanceof Error ? err.message : 'Unknown error'); }
+  }
 
   if (nurseryOrderId) {
     const existing = orderLedgerByOrderId.get(nurseryOrderId);
     const nowIso = new Date().toISOString();
 
     if (eventType === 'payment.captured' || eventType === 'order.paid') {
+      if (!rzpPaymentId) return { status: 200, payload: { ok: true, ignored: true, reason: 'No payment entity in event.' } };
+      try {
+        const client = getRazorpayClient();
+        const [verifiedPayment, verifiedOrder] = await Promise.all([client.client.payments.fetch(rzpPaymentId), client.client.orders.fetch(rzpOrderId)]);
+        if (verifiedPayment.status !== 'captured' || verifiedPayment.order_id !== rzpOrderId || Number(verifiedPayment.amount) !== Number(verifiedOrder.amount) || String(verifiedOrder.currency || '').toUpperCase() !== 'INR' || (String(verifiedOrder.receipt || '') !== nurseryOrderId && String(verifiedOrder.notes?.nurseryOrderId || '') !== nurseryOrderId)) {
+          return { status: 409, payload: { ok: false, error: 'Webhook payment did not match a captured nursery order.' } };
+        }
+        await persistVerifiedPayment({ orderId: nurseryOrderId, razorpayOrderId: rzpOrderId, razorpayPaymentId: rzpPaymentId, razorpaySignature: null, payment: verifiedPayment, razorpayOrder: verifiedOrder, source: eventIdHeader ? 'webhook:' + eventIdHeader : 'webhook' });
+      } catch (err) {
+        console.error('[RazorpayCore] Webhook Firestore persistence failed:', err instanceof Error ? err.message : 'Unknown error');
+        return { status: 500, payload: { ok: false, error: 'Webhook payment could not be durably recorded.' } };
+      }
+      if (eventIdHeader) processedWebhookEvents.add(eventIdHeader);
       if (rzpPaymentId) processedPaymentIds.add(rzpPaymentId);
       if (existing) {
         existing.paymentStatus = 'PAID';
@@ -897,6 +934,7 @@ export async function razorpayWebhookHandler(rawBody, signatureHeader, eventIdHe
     }
   }
 
+  if (eventIdHeader) processedWebhookEvents.add(eventIdHeader);
   return {
     status: 200,
     payload: {
