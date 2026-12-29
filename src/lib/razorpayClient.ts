@@ -159,6 +159,7 @@ export interface CreateServerRazorpayOrderResponse {
   calculatedSubtotal?: number;
   calculatedDeliveryFee?: number;
   calculatedTotal?: number;
+  savedOrder?: Order;
 }
 
 export async function createServerRazorpayOrder(
