@@ -209,6 +209,10 @@ export interface VerifyServerRazorpayPaymentResponse {
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   razorpaySignature?: string;
+  customerDetails?: {
+    name?: string; contact?: string; email?: string;
+    shippingAddress?: { name?: string; line1?: string; line2?: string; zipcode?: string; city?: string; state?: string; country?: string; landmark?: string; contact?: string } | null;
+  };
   error?: string;
 }
 
