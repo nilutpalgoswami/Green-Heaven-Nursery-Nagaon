@@ -370,9 +370,17 @@ export const CheckoutPage: React.FC = () => {
       if (!launchResult.launched) throw new Error(launchResult.error || 'Could not open secure checkout.');
     } catch (err) {
       console.error('[Checkout] Secure checkout setup failed:', err);
+      setPaymentErrorBanner(
+        err instanceof Error
+          ? err.name === 'AbortError'
+            ? 'Checkout preparation timed out. Please try again.'
+            : err.message
+          : 'We could not start checkout. Please try again.'
+      );
+    } finally {
+      // The modal owns payment interaction after open(); never leave the page CTA spinning.
       setIsProcessingPayment(false);
       setPaymentStageText('');
-      setPaymentErrorBanner(err instanceof Error ? err.message : 'We could not start checkout. Please try again.');
     }
   };
 
