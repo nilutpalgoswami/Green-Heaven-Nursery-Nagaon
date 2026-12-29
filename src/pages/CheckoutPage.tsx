@@ -306,7 +306,6 @@ export const CheckoutPage: React.FC = () => {
         customerName: customerUser?.name || 'Awaiting Magic Checkout',
         customerPhone: customerUser?.phone || 'Awaiting Magic Checkout',
         customerAddress: fullAddress,
-        pincode: pickup ? undefined : pin,
         lines: orderLines,
         deliveryType: delivery,
         paymentMethod: 'RAZORPAY',
