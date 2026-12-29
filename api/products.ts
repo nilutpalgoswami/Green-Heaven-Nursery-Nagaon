@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { INITIAL_PRODUCTS } from '../src/data/initialCatalog';
+import { FieldValue, getAdminFirestore } from '../src/server/firebaseAdmin.js';
 
 interface VercelRequest extends IncomingMessage {}
 type VercelResponse = ServerResponse;
@@ -24,10 +26,6 @@ export default async function handler(_req: VercelRequest, res: VercelResponse) 
   }
 
   try {
-    const [{ INITIAL_PRODUCTS }, { FieldValue, getAdminFirestore }] = await Promise.all([
-      import('../src/data/initialCatalog.ts'),
-      import('../src/server/firebaseAdmin.js'),
-    ]);
     const db = getAdminFirestore();
     const productsRef = db.collection('products');
     let snapshot = await productsRef.get();
