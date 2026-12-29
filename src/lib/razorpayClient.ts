@@ -21,6 +21,7 @@ export interface RazorpayFailurePayload {
 }
 
 interface RazorpayCheckoutOptions {
+  one_click_checkout?: boolean;
   key: string;
   amount: number;
   currency: string;
@@ -56,41 +57,54 @@ declare global {
   }
 }
 
-let scriptLoadingPromise: Promise<boolean> | null = null;
+const scriptLoadingPromises = new Map<string, Promise<boolean>>();
 
-/**
- * Dynamically loads the official Razorpay Magic Checkout script (`https://checkout.razorpay.com/v1/magic-checkout.js`).
- */
-export function loadRazorpayMagicCheckoutScript(): Promise<boolean> {
-  if (scriptLoadingPromise) {
-    return scriptLoadingPromise;
-  }
+async function loadRazorpayScript(scriptUrl: string): Promise<boolean> {
+  const cached = scriptLoadingPromises.get(scriptUrl);
+  if (cached) return cached;
 
-  scriptLoadingPromise = new Promise((resolve) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      'script[src="https://checkout.razorpay.com/v1/magic-checkout.js"]'
-    );
-    if (existing) {
-      existing.addEventListener('load', () => resolve(Boolean(window.Razorpay)));
-      existing.addEventListener('error', () => {
-        scriptLoadingPromise = null;
-        resolve(false);
-      });
+  const pending = new Promise<boolean>((resolve) => {
+    let settled = false;
+    const finish = (loaded: boolean) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      if (!loaded) scriptLoadingPromises.delete(scriptUrl);
+      resolve(loaded);
+    };
+
+    const timeoutId = window.setTimeout(() => {
+      console.error(`[RazorpayClient] Timed out loading ${scriptUrl} after 10 seconds.`);
+      finish(false);
+    }, 10_000);
+
+    const existing = document.querySelector<HTMLScriptElement>(`script[src="${scriptUrl}"]`);
+    if (existing && window.Razorpay) {
+      finish(true);
       return;
     }
 
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/magic-checkout.js';
-    script.async = true;
-    script.onload = () => resolve(Boolean(window.Razorpay));
-    script.onerror = () => {
-      scriptLoadingPromise = null;
-      resolve(false);
-    };
-    document.body.appendChild(script);
+    const script = existing || document.createElement('script');
+    script.addEventListener('load', () => finish(Boolean(window.Razorpay)), { once: true });
+    script.addEventListener('error', () => {
+      console.error(`[RazorpayClient] Browser failed to load ${scriptUrl}.`);
+      finish(false);
+    }, { once: true });
+
+    if (!existing) {
+      script.src = scriptUrl;
+      script.async = true;
+      document.body.appendChild(script);
+    }
   });
 
-  return scriptLoadingPromise;
+  scriptLoadingPromises.set(scriptUrl, pending);
+  return pending;
+}
+
+/** Loads the official Magic Checkout script with a bounded wait. */
+export function loadRazorpayMagicCheckoutScript(): Promise<boolean> {
+  return loadRazorpayScript('https://checkout.razorpay.com/v1/magic-checkout.js');
 }
 
 /**
@@ -110,6 +124,10 @@ async function safeParseJsonResponse<T extends { ok: boolean; error?: string }>(
   if (contentType.includes('application/json') || trimmed.startsWith('{')) {
     try {
       const parsed = JSON.parse(trimmed) as T;
+      if (!res.ok) {
+        console.error(`[RazorpayClient] HTTP ${res.status} from ${endpointPath}:`, parsed);
+        return { ...fallbackObject, ...parsed, ok: false, error: (parsed as { error?: string }).error || `Checkout request failed (HTTP ${res.status}).` };
+      }
       return parsed;
     } catch {
       console.error(`[RazorpayClient] Malformed JSON from ${endpointPath} (HTTP ${res.status}):`, trimmed.slice(0, 200));
@@ -166,20 +184,26 @@ export async function createServerRazorpayOrder(
   input: CreateServerRazorpayOrderInput
 ): Promise<CreateServerRazorpayOrderResponse> {
   try {
-    const res = await fetch('/api/razorpay/create-order', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(input),
-    });
-
-    return await safeParseJsonResponse<CreateServerRazorpayOrderResponse>(
-      res,
-      '/api/razorpay/create-order',
-      { ok: false }
-    );
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
+    try {
+      const res = await fetch('/api/razorpay/create-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(input),
+        signal: controller.signal,
+      });
+      return await safeParseJsonResponse<CreateServerRazorpayOrderResponse>(
+        res,
+        '/api/razorpay/create-order',
+        { ok: false }
+      );
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
   } catch (err) {
     return {
       ok: false,
@@ -216,20 +240,26 @@ export async function verifyServerRazorpayPayment(
   input: VerifyServerRazorpayPaymentInput
 ): Promise<VerifyServerRazorpayPaymentResponse> {
   try {
-    const res = await fetch('/api/razorpay/verify-payment', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(input),
-    });
-
-    return await safeParseJsonResponse<VerifyServerRazorpayPaymentResponse>(
-      res,
-      '/api/razorpay/verify-payment',
-      { ok: false, verified: false }
-    );
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 15_000);
+    try {
+      const res = await fetch('/api/razorpay/verify-payment', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(input),
+        signal: controller.signal,
+      });
+      return await safeParseJsonResponse<VerifyServerRazorpayPaymentResponse>(
+        res,
+        '/api/razorpay/verify-payment',
+        { ok: false, verified: false }
+      );
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
   } catch (err) {
     return {
       ok: false,
@@ -259,18 +289,10 @@ export interface LaunchRazorpayMagicCheckoutParams {
 export async function launchRazorpayMagicCheckout(
   params: LaunchRazorpayMagicCheckoutParams
 ): Promise<{ launched: boolean; error?: string }> {
-  const loaded = await loadRazorpayMagicCheckoutScript();
-  if (!loaded || !window.Razorpay) {
-    return {
-      launched: false,
-      error:
-        'Could not load Razorpay Magic Checkout script. Please check your internet connection or disable ad-blockers.',
-    };
-  }
-
   let handledCompletion = false;
 
-  const rzp = new window.Razorpay({
+  const makeOptions = (magic: boolean): RazorpayCheckoutOptions => ({
+    ...(magic ? { one_click_checkout: true } : {}),
     key: params.keyId,
     amount: params.amountInPaise,
     currency: params.currency || 'INR',
@@ -279,57 +301,86 @@ export async function launchRazorpayMagicCheckout(
     order_id: params.razorpayOrderId,
     prefill: {
       name: params.customerName,
-      contact: `+91${params.customerPhone.replace(/\D/g, '').slice(-10)}`,
+      contact: `+91${params.customerPhone.replace(/\\D/g, '').slice(-10)}`,
       email: params.customerEmail || undefined,
     },
-    notes: {
-      nurseryOrderId: params.nurseryOrderId,
-      customerPhone: params.customerPhone,
-    },
-    theme: {
-      color: '#1B4332',
-    },
+    notes: { nurseryOrderId: params.nurseryOrderId, customerPhone: params.customerPhone },
+    theme: { color: '#1B4332' },
     modal: {
       confirm_close: true,
       escape: false,
       ondismiss: () => {
         if (!handledCompletion) {
-          params.onDismissed();
+          try { params.onDismissed(); }
+          catch (err) { console.error('[RazorpayClient] Dismiss callback failed:', err); }
         }
       },
     },
     handler: async (response: RazorpaySuccessPayload) => {
       handledCompletion = true;
-      // Never mark an order as paid simply because the client callback ran!
-      // Always perform server-side cryptographic signature verification and Razorpay API confirmation.
-      const verification = await verifyServerRazorpayPayment({
-        orderId: params.nurseryOrderId,
-        razorpay_order_id: response.razorpay_order_id,
-        razorpay_payment_id: response.razorpay_payment_id,
-        razorpay_signature: response.razorpay_signature,
-        idToken: params.idToken,
-      });
-
-      if (verification.ok && verification.verified) {
-        params.onVerifiedSuccess(verification);
-      } else {
-        params.onVerificationFailed(
-          verification.error || 'Server-side payment signature verification failed.',
+      try {
+        const verification = await verifyServerRazorpayPayment({
+          orderId: params.nurseryOrderId,
+          razorpay_order_id: response.razorpay_order_id,
+          razorpay_payment_id: response.razorpay_payment_id,
+          razorpay_signature: response.razorpay_signature,
+          idToken: params.idToken,
+        });
+        if (verification.ok && verification.verified) {
+          await params.onVerifiedSuccess(verification);
+        } else {
+          await params.onVerificationFailed(
+            verification.error || 'Server-side payment signature verification failed.',
+            response.razorpay_payment_id
+          );
+        }
+      } catch (err) {
+        console.error('[RazorpayClient] Payment verification callback failed:', err);
+        await params.onVerificationFailed(
+          err instanceof Error ? err.message : 'Payment verification could not be completed.',
           response.razorpay_payment_id
         );
       }
     },
   });
 
-  rzp.on('payment.failed', (failure: RazorpayFailurePayload) => {
-    const desc =
-      failure?.error?.description ||
-      failure?.error?.reason ||
-      'Payment could not be completed by your bank or UPI app.';
-    const paymentId = failure?.error?.metadata?.payment_id;
-    params.onPaymentFailed(desc, paymentId);
-  });
+  const attemptCheckout = async (scriptUrl: string, magic: boolean): Promise<boolean> => {
+    const loaded = await loadRazorpayScript(scriptUrl);
+    if (!loaded || !window.Razorpay) {
+      console.error(`[RazorpayClient] ${magic ? 'Magic' : 'Standard'} Checkout script unavailable: ${scriptUrl}`);
+      return false;
+    }
+    try {
+      const instance = new window.Razorpay(makeOptions(magic));
+      instance.on('payment.failed', (failure: RazorpayFailurePayload) => {
+        const description = failure?.error?.description ||
+          failure?.error?.reason ||
+          'Payment could not be completed by your bank or UPI app.';
+        try {
+          params.onPaymentFailed(description, failure?.error?.metadata?.payment_id);
+        } catch (err) {
+          console.error('[RazorpayClient] Payment-failed callback failed:', err);
+        }
+      });
+      instance.open();
+      return true;
+    } catch (err) {
+      console.error(`[RazorpayClient] ${magic ? 'Magic' : 'Standard'} Checkout initialization/open failed:`, err);
+      return false;
+    }
+  };
 
-  rzp.open();
-  return { launched: true };
+  if (await attemptCheckout('https://checkout.razorpay.com/v1/magic-checkout.js', true)) {
+    return { launched: true };
+  }
+
+  console.warn('[RazorpayClient] Magic Checkout unavailable; falling back to standard Razorpay Checkout.');
+  if (await attemptCheckout('https://checkout.razorpay.com/v1/checkout.js', false)) {
+    return { launched: true };
+  }
+
+  return {
+    launched: false,
+    error: 'Secure checkout could not be opened. Please check your connection and try again, or contact Green Heaven Nursery.',
+  };
 }
