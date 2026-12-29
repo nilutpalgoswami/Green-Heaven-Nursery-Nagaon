@@ -325,7 +325,7 @@ export async function createRazorpayOrderHandler(body) {
   const idToken = typeof body.idToken === 'string' ? body.idToken.trim() : '';
   if (idToken) {
     try {
-      const decoded = await getAdminAuth().verifyIdToken(idToken, true);
+      const decoded = await getAdminAuth().verifyIdToken(idToken);
       customerId = decoded.uid;
     } catch (err) {
       console.error('[RazorpayCore] Optional Firebase ID token verification failed:', err instanceof Error ? err.message : 'Unknown error');
@@ -501,7 +501,7 @@ export async function verifyRazorpayPaymentHandler(body) {
 
   let verifiedUid = null;
   if (typeof body.idToken === 'string' && body.idToken.trim()) {
-    try { verifiedUid = (await getAdminAuth().verifyIdToken(body.idToken.trim(), true)).uid; }
+    try { verifiedUid = (await getAdminAuth().verifyIdToken(body.idToken.trim())).uid; }
     catch (err) {
       console.error('[RazorpayCore] Verification ID token rejected:', err instanceof Error ? err.message : 'Unknown error');
       return { status: 401, payload: { ok: false, verified: false, error: 'Your sign-in session expired. Please sign in again.' } };
