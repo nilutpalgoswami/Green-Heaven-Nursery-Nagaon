@@ -143,7 +143,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return send(res, 200, {
       ok: true,
       seededCount: missingProducts.length,
-      alreadyPresentCount: existingIds.size,
+      alreadyPresentCount: INITIAL_PRODUCTS.length - missingProducts.length,
       catalogCount: INITIAL_PRODUCTS.length,
       database: '(default)',
       project: 'green-heaven-nursery-nagaon',
