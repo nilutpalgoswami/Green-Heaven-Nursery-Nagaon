@@ -64,6 +64,10 @@ export interface OrderPaymentPatch {
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   razorpaySignature?: string;
+  customerName?: string;
+  customerPhone?: string;
+  customerAddress?: string;
+  pincode?: string;
   upiRefNumber?: string;
   note?: string;
   clearCartLines?: StoredCartLine[];
@@ -1416,6 +1420,10 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
           razorpayOrderId: patch.razorpayOrderId ?? o.razorpayOrderId,
           razorpayPaymentId: patch.razorpayPaymentId ?? o.razorpayPaymentId,
           razorpaySignature: patch.razorpaySignature ?? o.razorpaySignature,
+          customerName: patch.customerName ?? o.customerName,
+          customerPhone: patch.customerPhone ?? o.customerPhone,
+          customerAddress: patch.customerAddress ?? o.customerAddress,
+          pincode: patch.pincode ?? o.pincode,
           upiRefNumber: patch.upiRefNumber ?? o.upiRefNumber,
           timeline: [...(o.timeline ?? []), { status: o.status, at: now(), note: noteText }],
         };
@@ -1446,6 +1454,10 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (patch.razorpaySignature) {
           firestoreUpdate.razorpaySignature = patch.razorpaySignature.slice(0, 160);
         }
+        if (patch.customerName) firestoreUpdate.customerName = patch.customerName.slice(0, 120);
+        if (patch.customerPhone) firestoreUpdate.customerPhone = patch.customerPhone.slice(0, 24);
+        if (patch.customerAddress) firestoreUpdate.customerAddress = patch.customerAddress.slice(0, 600);
+        if (patch.pincode) firestoreUpdate.pincode = patch.pincode.slice(0, 6);
         if (patch.upiRefNumber) {
           firestoreUpdate.upiRefNumber = patch.upiRefNumber.slice(0, 60);
         }
@@ -1462,6 +1474,10 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
               razorpayOrderId: patch.razorpayOrderId ?? target.razorpayOrderId,
               razorpayPaymentId: patch.razorpayPaymentId ?? target.razorpayPaymentId,
               razorpaySignature: patch.razorpaySignature ?? target.razorpaySignature,
+              customerName: patch.customerName ?? target.customerName,
+              customerPhone: patch.customerPhone ?? target.customerPhone,
+              customerAddress: patch.customerAddress ?? target.customerAddress,
+              pincode: patch.pincode ?? target.pincode,
               upiRefNumber: patch.upiRefNumber ?? target.upiRefNumber,
             };
             await setDoc(
