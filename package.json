@@ -21,7 +21,8 @@
     "razorpay": "^2.9.8",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "firebase-admin": "^13.10.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
