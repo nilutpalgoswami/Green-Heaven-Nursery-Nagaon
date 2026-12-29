@@ -1,7 +1,4 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { INITIAL_PRODUCTS } from '../../src/data/initialCatalog';
-import { FieldValue, getAdminAuth, getAdminFirestore } from '../../src/server/firebaseAdmin';
-
 const ADMIN_EMAIL = 'abhiraj48411@gmail.com';
 
 interface VercelRequest extends IncomingMessage {
@@ -45,6 +42,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const token = getBearerToken(req);
     if (!token) return send(res, 401, { ok: false, error: 'A Firebase ID token is required.' });
 
+    const [{ INITIAL_PRODUCTS }, adminSdk] = await Promise.all([
+      import('../../src/data/initialCatalog.ts'),
+      import('../../src/server/firebaseAdmin.js'),
+    ]);
+    const { FieldValue, getAdminAuth, getAdminFirestore } = adminSdk;
     const decoded = await getAdminAuth().verifyIdToken(token);
     const email = String(decoded.email || '').trim().toLowerCase();
     if (decoded.email_verified !== true || email !== ADMIN_EMAIL) {
