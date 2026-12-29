@@ -652,33 +652,40 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return () => unsubAuth();
   }, []);
 
-  // 2. Real-time Public Listener: All visitors across all browsers/devices get published products from Firestore
+  // Public storefront catalogue is served by the Admin-SDK API so first-load
+  // auto-seeding does not depend on browser Firestore read rules or admin login.
   useEffect(() => {
-    const q = query(collection(db, 'products'), where('status', '==', 'published'));
-    const unsub = onSnapshot(
-      q,
-      (snapshot) => {
-        const docs: Product[] = [];
-        snapshot.forEach((docSnap) => {
-          const data = docSnap.data();
-          docs.push(normalizeProductFromDoc(data, docSnap.id));
+    const controller = new AbortController();
+    let active = true;
+    const loadPublicProducts = async () => {
+      try {
+        const response = await fetch('/api/products', {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+          signal: controller.signal,
         });
-        docs.sort((a, b) => {
-          if (a.createdAt && b.createdAt && a.createdAt !== b.createdAt) {
-            return b.createdAt.localeCompare(a.createdAt);
-          }
-          return a.id.localeCompare(b.id);
-        });
-        setCloudPublishedProducts(docs);
-        setIsCloudSynced(true);
-        setIsCatalogLoading(false);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'products');
-        setIsCatalogLoading(false);
+        if (!response.ok) throw new Error(`Product API failed (HTTP ${response.status}).`);
+        const result = await response.json() as { ok?: boolean; products?: Array<Record<string, unknown>> };
+        if (!result.ok || !Array.isArray(result.products)) throw new Error('Product API returned an invalid catalogue.');
+        const docs = result.products.map((item) => normalizeProductFromDoc(item, String(item.id || '')));
+        docs.sort((a, b) => a.id.localeCompare(b.id));
+        if (active) {
+          setCloudPublishedProducts(docs);
+          setIsCloudSynced(true);
+          setIsCatalogLoading(false);
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.error('[Public catalogue]', error);
+        if (active) {
+          setCloudPublishedProducts([]);
+          setIsCatalogLoading(false);
+        }
       }
-    );
-    return () => unsub();
+    };
+    void loadPublicProducts();
+    return () => { active = false; controller.abort(); };
   }, []);
 
   // 3. Real-time Seller Listener: Authenticated sellers see ALL products (both 'published' and 'draft')
