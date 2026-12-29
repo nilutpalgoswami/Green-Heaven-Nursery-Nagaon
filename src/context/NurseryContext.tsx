@@ -187,6 +187,7 @@ const K_WISHLIST = 'ghn_wishlist_v1';
 const K_RECENT_VIEWS = 'ghn_recent_views_v1';
 const K_RECENT_SEARCH = 'ghn_recent_search_v1';
 const K_CUSTOMER = 'ghn_customer_user_v1';
+const ADMIN_EMAIL = 'abhiraj48411@gmail.com';
 const K_BANNERS = 'ghn_banners_v2';
 
 function load<T>(key: string, fallback: T, storage: Storage = localStorage): T {
@@ -578,7 +579,7 @@ const NormalizedInitialProducts: Product[] = INITIAL_PRODUCTS.map((p) => ({
 
 export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const route = useRoute();
-  const mode: 'storefront' | 'seller' = route.path[0] === 'seller' ? 'seller' : 'storefront';
+  const mode: 'storefront' | 'seller' = ['seller', 'admin'].includes(route.path[0] || '') ? 'seller' : 'storefront';
   const setMode = (m: 'storefront' | 'seller') => navigate(m === 'seller' ? '/seller' : '/');
 
   // Firebase Auth & Firestore Cloud Catalog State
@@ -596,6 +597,7 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   >(new Map());
   const [isCatalogLoading, setIsCatalogLoading] = useState(true);
   const [isCloudSynced, setIsCloudSynced] = useState(false);
+  const [adminAccessRevision, setAdminAccessRevision] = useState(0);
 
   const [orders, setOrders] = useState<Order[]>(() => {
     const loaded = load<Order[]>(K_ORDERS, INITIAL_ORDERS);
@@ -625,8 +627,11 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isAuthModalOpen, setAuthModalOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  // Seller is authenticated when passcode is verified AND Firebase user is signed in
-  const isSellerAuthed = Boolean(passcodeVerified && firebaseUser);
+  // The verified owner Google account is an admin immediately; other sellers retain the passcode gate.
+  const isAdminAccount = Boolean(
+    firebaseUser?.email?.trim().toLowerCase() === ADMIN_EMAIL && firebaseUser.emailVerified
+  );
+  const isSellerAuthed = Boolean(firebaseUser && (passcodeVerified || isAdminAccount));
 
   useEffect(() => save(K_ORDERS, orders), [orders]);
   useEffect(() => save(K_CART, lines), [lines]);
@@ -709,7 +714,7 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     );
     return () => unsub();
-  }, [isSellerAuthed, firebaseUser]);
+  }, [isSellerAuthed, firebaseUser, adminAccessRevision]);
 
   /**
    * Public products shown on storefront (`Home`, `Listing`, `Search`, `ProductPage`):
@@ -821,36 +826,59 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const seedInitialCatalogToCloud = useCallback(async () => {
     const user = auth.currentUser;
-    if (!user || user.email?.toLowerCase() !== 'abhiraj48411@gmail.com') {
-      pushToast({ message: 'Only the Green Heaven Nursery admin account can seed the default catalogue.' });
+    if (!user || user.email?.trim().toLowerCase() !== ADMIN_EMAIL || !user.emailVerified) {
+      pushToast({ message: 'Only the verified Green Heaven Nursery admin Google account can seed the default catalogue.' });
       return;
     }
+
     try {
-      // Seed only missing documents. Never overwrite a live product's price,
-      // stock, publication status, images, or seller edits.
-      const existingSnap = await getDocs(collection(db, 'products'));
-      const existingIds = new Set(existingSnap.docs.map((item) => item.id));
-      const missingItems = NormalizedInitialProducts.filter((item) => !existingIds.has(item.id));
-      for (const item of missingItems) {
-        const docPayload = buildFirestoreProductDoc(
-          {
-            ...item,
-            isAvailable: item.stock > 0,
-            isFeatured: Boolean(item.isBestseller || item.isSeasonal),
-            status: 'published',
-          },
-          user.uid
-        );
-        await setDoc(doc(db, 'products', item.id), docPayload);
+      const idToken = await user.getIdToken(true);
+      const response = await fetch('/api/admin/seed-default-products', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      const result = await response.json().catch(() => ({})) as {
+        ok?: boolean;
+        error?: string;
+        seededCount?: number;
+        alreadyPresentCount?: number;
+        catalogCount?: number;
+      };
+      if (!response.ok || !result.ok) {
+        throw new Error(result.error || `Product seeding failed (HTTP ${response.status}).`);
       }
+
+      // The API creates the admin marker and writes through Firebase Admin SDK.
+      // Re-read once immediately, then restart the live listener for ongoing updates.
+      const snapshot = await getDocs(collection(db, 'products'));
+      const docs: Product[] = [];
+      const metaMap = new Map<string, { authorId: string; createdAt: unknown }>();
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        metaMap.set(docSnap.id, {
+          authorId: typeof data.authorId === 'string' ? data.authorId : user.uid,
+          createdAt: data.createdAt ?? serverTimestamp(),
+        });
+        docs.push(normalizeProductFromDoc(data, docSnap.id));
+      });
+      docs.sort((a, b) => a.id.localeCompare(b.id));
+      setRawProductDocMeta(metaMap);
+      setCloudAllSellerProducts(docs);
+      setCloudPublishedProducts(docs.filter((product) => product.status === 'published'));
+      setIsCloudSynced(true);
+      setIsCatalogLoading(false);
+      setAdminAccessRevision((revision) => revision + 1);
+
       pushToast({
-        message: missingItems.length
-          ? `Seeded ${missingItems.length} default nursery products to Firestore.`
-          : 'All default nursery products are already in Firestore.',
+        message: `Seed complete: ${result.seededCount ?? 0} new plants added; ${result.alreadyPresentCount ?? 0} existing products kept unchanged (${result.catalogCount ?? INITIAL_PRODUCTS.length} default items total).`,
       });
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'products (default catalogue seed)');
-      pushToast({ message: 'Could not seed default nursery products. Check Firestore permissions and try again.' });
+      const message = error instanceof Error ? error.message : 'Unknown seeding error.';
+      console.error('[Admin catalogue seed]', message);
+      pushToast({ message: `Seed failed: ${message}` });
     }
   }, [pushToast]);
 
@@ -882,7 +910,7 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return { ok: false, error: 'Google account must have a verified email address.' };
       }
 
-      if (user.email !== 'abhiraj48411@gmail.com') {
+      if (user.email.trim().toLowerCase() !== ADMIN_EMAIL) {
         const adminDocRef = doc(db, 'admins', user.uid);
         const existingAdmin = await getDocFromServer(adminDocRef);
         if (!existingAdmin.exists()) {
