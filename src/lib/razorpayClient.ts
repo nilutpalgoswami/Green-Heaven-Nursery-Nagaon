@@ -205,9 +205,12 @@ export async function createServerRazorpayOrder(
       window.clearTimeout(timeoutId);
     }
   } catch (err) {
+    console.error('[RazorpayClient] Create-order request failed:', err);
     return {
       ok: false,
-      error: 'Online checkout is temporarily unavailable. Please try again in a moment or choose Nursery Pickup.',
+      error: err instanceof Error && err.name === 'AbortError'
+        ? 'Checkout preparation timed out after 15 seconds. Please try again.'
+        : 'Online checkout is temporarily unavailable. Please try again in a moment or choose Nursery Pickup.',
     };
   }
 }
@@ -261,10 +264,13 @@ export async function verifyServerRazorpayPayment(
       window.clearTimeout(timeoutId);
     }
   } catch (err) {
+    console.error('[RazorpayClient] Payment verification request failed:', err);
     return {
       ok: false,
       verified: false,
-      error: 'We could not verify the payment just now. Please do not retry payment until you check your order status.',
+      error: err instanceof Error && err.name === 'AbortError'
+        ? 'Payment verification timed out. Please check your order status before retrying.'
+        : 'We could not verify the payment just now. Please do not retry payment until you check your order status.',
     };
   }
 }
@@ -353,6 +359,7 @@ export async function launchRazorpayMagicCheckout(
     try {
       const instance = new window.Razorpay(makeOptions(magic));
       instance.on('payment.failed', (failure: RazorpayFailurePayload) => {
+        handledCompletion = true;
         const description = failure?.error?.description ||
           failure?.error?.reason ||
           'Payment could not be completed by your bank or UPI app.';
