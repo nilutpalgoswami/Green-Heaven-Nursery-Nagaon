@@ -178,14 +178,10 @@ function cleanEnvValue(val) {
 }
 
 export function getRazorpayCredentials() {
-  const keyId = cleanEnvValue(
-    process.env.RAZORPAY_KEY_ID ||
-      process.env.VITE_RAZORPAY_KEY_ID ||
-      process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID
-  );
-  const keySecret = cleanEnvValue(
-    process.env.RAZORPAY_KEY_SECRET || process.env.RAZORPAY_SECRET
-  );
+  // Keep payment credentials server-only. The public key ID is returned to the
+  // browser by the create-order API; no VITE_/NEXT_PUBLIC_ alias is required.
+  const keyId = cleanEnvValue(process.env.RAZORPAY_KEY_ID);
+  const keySecret = cleanEnvValue(process.env.RAZORPAY_KEY_SECRET);
   const webhookSecret = cleanEnvValue(process.env.RAZORPAY_WEBHOOK_SECRET);
 
   const mode =
@@ -440,10 +436,7 @@ export async function createRazorpayOrderHandler(body) {
       payload: {
         ok: false,
         code: 'RAZORPAY_NOT_CONFIGURED',
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Razorpay credentials are not configured on the server.',
+        error: 'Online checkout is temporarily unavailable. Please try again in a moment or choose Nursery Pickup.',
       },
     };
   }
@@ -616,10 +609,7 @@ export async function verifyRazorpayPaymentHandler(body) {
       payload: {
         ok: false,
         verified: false,
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Razorpay credentials are not configured on the server.',
+        error: 'Online checkout is temporarily unavailable. Please try again in a moment or choose Nursery Pickup.',
       },
     };
   }
@@ -795,7 +785,7 @@ export async function verifyRazorpayPaymentHandler(body) {
       payload: {
         ok: false,
         verified: false,
-        error: message,
+        error: 'We could not verify the payment just now. Please do not retry payment until you check your order status.',
       },
     };
   }
