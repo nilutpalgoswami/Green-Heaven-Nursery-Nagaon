@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { INITIAL_PRODUCTS } from '../src/data/initialCatalog';
+import { INITIAL_PRODUCTS } from '../src/data/initialCatalog.js';
 import { FieldValue, getAdminFirestore } from '../src/server/firebaseAdmin.js';
 
 interface VercelRequest extends IncomingMessage {}
