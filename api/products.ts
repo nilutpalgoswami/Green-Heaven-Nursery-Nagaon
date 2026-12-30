@@ -79,9 +79,25 @@ export default async function handler(_req: VercelRequest, res: VercelResponse) 
       snapshot = await productsRef.get();
     }
 
+    const seedById = new Map(INITIAL_PRODUCTS.map((product) => [product.id, product]));
     const products = snapshot.docs
       .filter((item) => item.data().status === 'published')
-      .map((item) => ({ ...item.data(), id: item.id }));
+      .map((item) => {
+        const data = item.data();
+        const seed = seedById.get(item.id);
+        const hasSeedSpecificPhoto = Boolean(seed?.customImage?.trim() || seed?.image?.trim());
+        const isGenericSeedFallback =
+          Boolean(seed) && !hasSeedSpecificPhoto && data.image === '/images/monstera.jpg';
+
+        return {
+          ...data,
+          ...(seed?.botanicalQuery ? { botanicalQuery: seed.botanicalQuery } : {}),
+          ...(seed?.subCategory ? { subCategory: seed.subCategory } : {}),
+          ...(typeof seed?.petFriendly === 'boolean' ? { petFriendly: seed.petFriendly } : {}),
+          ...(isGenericSeedFallback ? { image: '', images: [] } : {}),
+          id: item.id,
+        };
+      });
     return send(res, 200, {
       ok: true,
       products,
