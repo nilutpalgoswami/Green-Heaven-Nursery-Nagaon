@@ -4,36 +4,7 @@ import { Link } from '../../lib/router';
 import { STORE_CONFIG } from '../../config/storeConfig';
 import { ALL_CATEGORIES } from '../../types/nursery';
 
-const K_NEWSLETTER = 'ghn_newsletter_subscribers_v1';
-
 export const Footer: React.FC = () => {
-  const [email, setEmail] = useState('');
-  const [subscribed, setSubscribed] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem(K_NEWSLETTER);
-    } catch {
-      return null;
-    }
-  });
-  const [err, setErr] = useState('');
-
-  const handleSubscribe = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = email.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
-      setErr('Please enter a valid email address.');
-      return;
-    }
-    try {
-      localStorage.setItem(K_NEWSLETTER, clean);
-    } catch {
-      /* ignore */
-    }
-    setSubscribed(clean);
-    setEmail('');
-    setErr('');
-  };
-
   return (
     <footer className="bg-[#0F4229] text-[#E8F5E9] mt-0 border-t border-[#1B4332]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 text-sm">
