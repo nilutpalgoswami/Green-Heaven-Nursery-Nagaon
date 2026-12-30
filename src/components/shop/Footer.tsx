@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Check, MapPin, MessageCircle, Phone } from 'lucide-react';
+import React from 'react';
+import { ArrowRight, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { Link } from '../../lib/router';
 import { STORE_CONFIG } from '../../config/storeConfig';
 import { ALL_CATEGORIES } from '../../types/nursery';
@@ -143,54 +143,32 @@ export const Footer: React.FC = () => {
           </ul>
         </div>
 
-        {/* Column 4: Newsletter & UPI Info */}
-        <div className="space-y-4">
-          <h4 className="font-serif text-xl font-bold text-white mb-4">Newsletter</h4>
-          <p className="text-xs text-[#E8F5E9]/80 leading-relaxed">
-            Subscribe for seasonal sapling arrivals, fruiting grafts, and organic vermicompost tips.
+        {/* Column 4: Personal plant support */}
+      <div className="space-y-4">
+        <h4 className="font-serif text-xl font-bold text-white mb-4">Need a little plant help?</h4>
+        <p className="text-xs text-[#E8F5E9]/80 leading-relaxed">
+          Ask our nursery team about plant availability, care, delivery, or choosing the right sapling for your space.
+        </p>
+        <a
+          href={STORE_CONFIG.whatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[#DCEBD8] px-5 py-3 text-xs font-bold text-[#123D27] transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        >
+          <MessageCircle className="h-4 w-4" />
+          Chat with the nursery
+          <ArrowRight className="h-3.5 w-3.5" />
+        </a>
+        <div className="rounded-xl border border-white/15 bg-white/5 p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C5D9C5]">Visit our nursery</p>
+          <p className="mt-1 text-xs leading-relaxed text-[#E8F5E9]/85">
+            Kawaimari, Haibargaon, Nagaon, Assam 782002
           </p>
-          {subscribed ? (
-            <div className="p-2.5 rounded-[4px] bg-[#348E38]/30 border border-[#348E38] text-xs text-white flex items-center gap-2">
-              <Check className="w-4 h-4 text-white shrink-0" />
-              <span>Subscribed ({subscribed})</span>
-            </div>
-          ) : (
-            <form onSubmit={handleSubscribe} className="space-y-2">
-              <div className="flex bg-[#E8F5E9] rounded-[4px] p-1">
-                <label htmlFor="newsletter-email" className="sr-only">
-                  Email address
-                </label>
-                <input
-                  id="newsletter-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setErr('');
-                  }}
-                  placeholder="Your email"
-                  className="flex-1 px-3 py-2 bg-transparent text-xs text-[#0F4229] placeholder:text-[#52796F] focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="px-3.5 py-2 rounded-[4px] bg-[#348E38] hover:bg-[#2b782f] text-white text-xs font-bold whitespace-nowrap shrink-0 transition"
-                >
-                  SignUp
-                </button>
-              </div>
-              {err && <p className="text-xs text-[#FEE2E2]">{err}</p>}
-            </form>
-          )}
-
-          <div className="pt-3 border-t border-white/10 text-xs text-[#E8F5E9]/80 space-y-1">
-            <div>
-              Official UPI: <span className="font-mono text-white font-semibold">{STORE_CONFIG.merchantUpiId}</span>
-            </div>
-            <div className="text-[11px] text-[#E8F5E9]/65">
-              {STORE_CONFIG.supportedUpiApps.join(' · ')}
-            </div>
-          </div>
+          <Link to="/contact" className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-white hover:underline">
+            Get directions <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
         </div>
+      </div>
       </div>
 
       <div className="bg-[#072A19] border-t border-white/10">
