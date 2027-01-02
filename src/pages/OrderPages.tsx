@@ -88,7 +88,7 @@ const Timeline: React.FC<{ order: Order }> = ({ order }) => {
 };
 
 export const OrderPage: React.FC<{ id: string; placed: boolean }> = ({ id, placed }) => {
-  const { orders, cancelOrder, updateOrderPayment, customerUser, firebaseUser, pushToast } =
+  const { orders, cancelOrder, updateOrderPayment, upsertServerOrder, customerUser, firebaseUser, pushToast } =
     useNursery();
   const o = orders.find((x) => x.id === id);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -127,12 +127,14 @@ export const OrderPage: React.FC<{ id: string; placed: boolean }> = ({ id, place
     setIsRetryingRazorpay(true);
 
     const lines = o.items.map((i) => ({ productId: i.productId, quantity: i.quantity }));
+    const idToken = firebaseUser ? await firebaseUser.getIdToken() : undefined;
     const serverOrder = await createServerRazorpayOrder({
       orderId: o.id,
       lines,
       deliveryType: o.deliveryType,
       customerName: o.customerName,
       customerPhone: o.customerPhone,
+      idToken,
     });
 
     if (serverOrder.alreadyPaid) {
@@ -155,24 +157,20 @@ export const OrderPage: React.FC<{ id: string; placed: boolean }> = ({ id, place
       return;
     }
 
-    await updateOrderPayment(o.id, {
-      paymentMethod: 'RAZORPAY',
-      paymentStatus: 'PENDING',
-      razorpayOrderId: serverOrder.razorpayOrderId,
-    });
-
     const launched = await launchRazorpayMagicCheckout({
       keyId: serverOrder.keyId,
       razorpayOrderId: serverOrder.razorpayOrderId,
       amountInPaise: serverOrder.amount,
       currency: serverOrder.currency || 'INR',
-      nurseryOrderId: o.id,
+      nurseryOrderId: serverOrder.orderId || o.id,
       customerName: o.customerName,
       customerPhone: o.customerPhone,
       customerEmail: customerUser?.email || firebaseUser?.email || undefined,
+      idToken,
       description: `Order ${o.id} · ${o.items.length} item(s)`,
       onVerifiedSuccess: async (verified: VerifyServerRazorpayPaymentResponse) => {
-        await updateOrderPayment(o.id, {
+        if (verified.savedOrder) upsertServerOrder(verified.savedOrder);
+        else await updateOrderPayment(o.id, {
           paymentMethod: 'RAZORPAY',
           paymentStatus: 'PAID',
           razorpayOrderId: verified.razorpayOrderId || serverOrder.razorpayOrderId,
@@ -183,23 +181,11 @@ export const OrderPage: React.FC<{ id: string; placed: boolean }> = ({ id, place
         setIsRetryingRazorpay(false);
         pushToast({ message: `Payment verified! Order ${o.id} is now PAID.` });
       },
-      onVerificationFailed: async (errMsg: string, payId?: string) => {
-        await updateOrderPayment(o.id, {
-          paymentMethod: 'RAZORPAY',
-          paymentStatus: 'FAILED',
-          razorpayOrderId: serverOrder.razorpayOrderId,
-          razorpayPaymentId: payId,
-        });
+      onVerificationFailed: async (errMsg: string) => {
         setIsRetryingRazorpay(false);
         setRetryError(`Verification failed: ${errMsg}`);
       },
-      onPaymentFailed: async (errMsg: string, payId?: string) => {
-        await updateOrderPayment(o.id, {
-          paymentMethod: 'RAZORPAY',
-          paymentStatus: 'FAILED',
-          razorpayOrderId: serverOrder.razorpayOrderId,
-          razorpayPaymentId: payId,
-        });
+      onPaymentFailed: async (errMsg: string) => {
         setIsRetryingRazorpay(false);
         setRetryError(`Payment failed: ${errMsg}`);
       },

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { NurseryProvider, useNursery } from './context/NurseryContext';
 import { useRoute } from './lib/router';
 import { Header } from './components/shop/Header';
@@ -15,11 +15,13 @@ import { CheckoutPage } from './pages/CheckoutPage';
 import { MyOrdersPage, OrderPage } from './pages/OrderPages';
 import { CareGuidesPage, PoliciesPage, WishlistPage } from './pages/InfoPages';
 import { SellerGate } from './pages/SellerGate';
-import { SellerDashboard } from './components/seller/SellerDashboard';
+const SellerDashboard = lazy(() =>
+  import('./components/seller/SellerDashboard').then((module) => ({ default: module.SellerDashboard }))
+);
 
 const Shell: React.FC = () => {
   const route = useRoute();
-  const { isSellerAuthed, getProduct } = useNursery();
+  const { isSellerAuthed, isAuthReady, getProduct } = useNursery();
   const [page, arg] = route.path;
 
   useEffect(() => {
@@ -29,9 +31,20 @@ const Shell: React.FC = () => {
       : 'Green Heaven Nursery | Live Plants & Nursery Care in Nagaon, Assam';
   }, [page, arg, getProduct]);
 
-  if (page === 'seller') {
+  if (page === 'seller' || page === 'admin') {
+    if (!isAuthReady) {
+      return <div className="min-h-screen flex items-center justify-center bg-[#FAF9F6] text-sm text-[#0F4229]">Checking secure admin session…</div>;
+    }
     return isSellerAuthed ? (
-      <SellerDashboard />
+      <Suspense
+        fallback={
+          <div className="min-h-screen flex items-center justify-center bg-[#FAF9F6] text-sm text-[#0F4229]">
+            Loading secure admin portal…
+          </div>
+        }
+      >
+        <SellerDashboard />
+      </Suspense>
     ) : (
       <div className="min-h-screen bg-[#FAF9F6]">
         <SellerGate />

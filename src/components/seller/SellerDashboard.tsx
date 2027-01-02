@@ -12,13 +12,25 @@ import {
   Bell, 
   Search, 
   Plus, 
-  Leaf, 
+  Leaf,
+  Sprout, 
   ShieldCheck, 
   ExternalLink 
 } from 'lucide-react';
 
 export const SellerDashboard: React.FC = () => {
-  const { setMode, pendingOrdersCount, orders } = useNursery();
+  const { setMode, pendingOrdersCount, orders, firebaseUser, seedInitialCatalogToCloud } = useNursery();
+  const [isSeedingCatalog, setIsSeedingCatalog] = useState(false);
+  const isOwnerAdmin = firebaseUser?.email?.trim().toLowerCase() === 'abhiraj48411@gmail.com' && firebaseUser.emailVerified;
+
+  const handleSeedCatalog = async () => {
+    setIsSeedingCatalog(true);
+    try {
+      await seedInitialCatalogToCloud();
+    } finally {
+      setIsSeedingCatalog(false);
+    }
+  };
   const [currentTab, setCurrentTab] = useState<SellerTab>('overview');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
@@ -51,6 +63,17 @@ export const SellerDashboard: React.FC = () => {
 
         {/* Right Admin Utilities */}
         <div className="flex items-center gap-3">
+          {isOwnerAdmin && (
+            <button
+              type="button"
+              onClick={() => void handleSeedCatalog()}
+              disabled={isSeedingCatalog}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-[#092416] text-xs font-extrabold shadow-sm transition-colors"
+            >
+              {isSeedingCatalog ? <span className="animate-spin">⟳</span> : <Sprout className="w-4 h-4" />}
+              <span>{isSeedingCatalog ? 'Seeding Plants…' : 'Seed Default Nursery Plants'}</span>
+            </button>
+          )}
           {pendingOrdersCount > 0 && (
             <button
               onClick={() => setCurrentTab('orders')}

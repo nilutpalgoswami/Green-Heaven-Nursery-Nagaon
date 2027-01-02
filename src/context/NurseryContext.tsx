@@ -64,6 +64,10 @@ export interface OrderPaymentPatch {
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   razorpaySignature?: string;
+  customerName?: string;
+  customerPhone?: string;
+  customerAddress?: string;
+  pincode?: string;
   upiRefNumber?: string;
   note?: string;
   clearCartLines?: StoredCartLine[];
@@ -145,7 +149,8 @@ export interface NurseryContextType {
 
   // Orders
   orders: Order[];
-  placeOrder: (input: NewOrderInput) => PlaceOrderResult;
+  placeOrder: (input: NewOrderInput) => Promise<PlaceOrderResult>;
+  upsertServerOrder: (order: Order) => void;
   updateOrderPayment: (orderId: string, patch: OrderPaymentPatch) => Promise<void>;
   acceptOrder: (orderId: string) => void;
   cancelOrder: (orderId: string, reason?: string, by?: 'customer' | 'seller') => void;
@@ -182,6 +187,7 @@ const K_WISHLIST = 'ghn_wishlist_v1';
 const K_RECENT_VIEWS = 'ghn_recent_views_v1';
 const K_RECENT_SEARCH = 'ghn_recent_search_v1';
 const K_CUSTOMER = 'ghn_customer_user_v1';
+const ADMIN_EMAIL = 'abhiraj48411@gmail.com';
 const K_BANNERS = 'ghn_banners_v2';
 
 function load<T>(key: string, fallback: T, storage: Storage = localStorage): T {
@@ -573,7 +579,7 @@ const NormalizedInitialProducts: Product[] = INITIAL_PRODUCTS.map((p) => ({
 
 export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const route = useRoute();
-  const mode: 'storefront' | 'seller' = route.path[0] === 'seller' ? 'seller' : 'storefront';
+  const mode: 'storefront' | 'seller' = ['seller', 'admin'].includes(route.path[0] || '') ? 'seller' : 'storefront';
   const setMode = (m: 'storefront' | 'seller') => navigate(m === 'seller' ? '/seller' : '/');
 
   // Firebase Auth & Firestore Cloud Catalog State
@@ -591,6 +597,7 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   >(new Map());
   const [isCatalogLoading, setIsCatalogLoading] = useState(true);
   const [isCloudSynced, setIsCloudSynced] = useState(false);
+  const [adminAccessRevision, setAdminAccessRevision] = useState(0);
 
   const [orders, setOrders] = useState<Order[]>(() => {
     const loaded = load<Order[]>(K_ORDERS, INITIAL_ORDERS);
@@ -620,8 +627,11 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isAuthModalOpen, setAuthModalOpen] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
-  // Seller is authenticated when passcode is verified AND Firebase user is signed in
-  const isSellerAuthed = Boolean(passcodeVerified && firebaseUser);
+  // The verified owner Google account is an admin immediately; other sellers retain the passcode gate.
+  const isAdminAccount = Boolean(
+    firebaseUser?.email?.trim().toLowerCase() === ADMIN_EMAIL && firebaseUser.emailVerified
+  );
+  const isSellerAuthed = Boolean(firebaseUser && (passcodeVerified || isAdminAccount));
 
   useEffect(() => save(K_ORDERS, orders), [orders]);
   useEffect(() => save(K_CART, lines), [lines]);
@@ -642,33 +652,40 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return () => unsubAuth();
   }, []);
 
-  // 2. Real-time Public Listener: All visitors across all browsers/devices get published products from Firestore
+  // Public storefront catalogue is served by the Admin-SDK API so first-load
+  // auto-seeding does not depend on browser Firestore read rules or admin login.
   useEffect(() => {
-    const q = query(collection(db, 'products'), where('status', '==', 'published'));
-    const unsub = onSnapshot(
-      q,
-      (snapshot) => {
-        const docs: Product[] = [];
-        snapshot.forEach((docSnap) => {
-          const data = docSnap.data();
-          docs.push(normalizeProductFromDoc(data, docSnap.id));
+    const controller = new AbortController();
+    let active = true;
+    const loadPublicProducts = async () => {
+      try {
+        const response = await fetch('/api/products', {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+          signal: controller.signal,
         });
-        docs.sort((a, b) => {
-          if (a.createdAt && b.createdAt && a.createdAt !== b.createdAt) {
-            return b.createdAt.localeCompare(a.createdAt);
-          }
-          return a.id.localeCompare(b.id);
-        });
-        setCloudPublishedProducts(docs);
-        setIsCloudSynced(true);
-        setIsCatalogLoading(false);
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'products');
-        setIsCatalogLoading(false);
+        if (!response.ok) throw new Error(`Product API failed (HTTP ${response.status}).`);
+        const result = await response.json() as { ok?: boolean; products?: Array<Record<string, unknown>> };
+        if (!result.ok || !Array.isArray(result.products)) throw new Error('Product API returned an invalid catalogue.');
+        const docs = result.products.map((item) => normalizeProductFromDoc(item, String(item.id || '')));
+        docs.sort((a, b) => a.id.localeCompare(b.id));
+        if (active) {
+          setCloudPublishedProducts(docs);
+          setIsCloudSynced(true);
+          setIsCatalogLoading(false);
+        }
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        console.error('[Public catalogue]', error);
+        if (active) {
+          setCloudPublishedProducts([]);
+          setIsCatalogLoading(false);
+        }
       }
-    );
-    return () => unsub();
+    };
+    void loadPublicProducts();
+    return () => { active = false; controller.abort(); };
   }, []);
 
   // 3. Real-time Seller Listener: Authenticated sellers see ALL products (both 'published' and 'draft')
@@ -704,57 +721,27 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
     );
     return () => unsub();
-  }, [isSellerAuthed, firebaseUser]);
+  }, [isSellerAuthed, firebaseUser, adminAccessRevision]);
 
   /**
    * Public products shown on storefront (`Home`, `Listing`, `Search`, `ProductPage`):
    */
+  // The storefront is Firestore-authoritative. Never expose bundled demo products
+  // while the cloud catalogue is empty/loading: checkout validates products/{id}.
   const products: Product[] = useMemo(() => {
     if (cloudAllSellerProducts !== null) {
-      if (cloudAllSellerProducts.length === 0) {
-        return NormalizedInitialProducts;
-      }
-      const cloudIds = new Set(cloudAllSellerProducts.map((p) => p.id));
-      const publishedCloud = cloudAllSellerProducts.filter((p) => p.status !== 'draft');
-      const unmigratedIndoor = NormalizedInitialProducts.filter(
-        (p) => INDOOR_CATALOG_IDS.has(p.id) && !cloudIds.has(p.id)
-      );
-      return [...publishedCloud, ...unmigratedIndoor];
+      return cloudAllSellerProducts.filter((p) => p.status === 'published');
     }
-    if (cloudPublishedProducts !== null && cloudPublishedProducts.length > 0) {
-      const cloudIds = new Set(cloudPublishedProducts.map((p) => p.id));
-      const hasSeededCore = cloudPublishedProducts.some((p) => CORE_PRODUCT_IDS.has(p.id));
-      if (hasSeededCore) {
-        return [
-          ...cloudPublishedProducts,
-          ...NormalizedInitialProducts.filter(
-            (p) => INDOOR_CATALOG_IDS.has(p.id) && !cloudIds.has(p.id)
-          ),
-        ];
-      }
-      return [
-        ...cloudPublishedProducts,
-        ...NormalizedInitialProducts.filter((p) => !cloudIds.has(p.id)),
-      ];
-    }
-    return NormalizedInitialProducts;
+    return cloudPublishedProducts ?? [];
   }, [cloudPublishedProducts, cloudAllSellerProducts]);
 
   /**
    * All products for the Seller Dashboard (includes both `published` and `draft` products):
    */
-  const allSellerProducts: Product[] = useMemo(() => {
-    if (cloudAllSellerProducts !== null && cloudAllSellerProducts.length > 0) {
-      const cloudIds = new Set(cloudAllSellerProducts.map((p) => p.id));
-      return [
-        ...cloudAllSellerProducts,
-        ...NormalizedInitialProducts.filter(
-          (p) => INDOOR_CATALOG_IDS.has(p.id) && !cloudIds.has(p.id)
-        ),
-      ];
-    }
-    return products;
-  }, [cloudAllSellerProducts, products]);
+  const allSellerProducts: Product[] = useMemo(
+    () => cloudAllSellerProducts ?? products,
+    [cloudAllSellerProducts, products]
+  );
 
   // 4. Real-time Firestore Orders Listener (for authenticated Sellers or signed-in Customers)
   useEffect(() => {
@@ -845,32 +832,62 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, []);
 
   const seedInitialCatalogToCloud = useCallback(async () => {
-    if (!auth.currentUser) {
-      pushToast({ message: 'Please sign in as Seller to sync catalog to cloud database.' });
+    const user = auth.currentUser;
+    if (!user || user.email?.trim().toLowerCase() !== ADMIN_EMAIL || !user.emailVerified) {
+      pushToast({ message: 'Only the verified Green Heaven Nursery admin Google account can seed the default catalogue.' });
       return;
     }
+
     try {
-      const coreSeedItems = NormalizedInitialProducts.filter((p) => CORE_PRODUCT_IDS.has(p.id));
-      for (const item of coreSeedItems) {
-        const meta = rawProductDocMeta.get(item.id);
-        const docPayload = buildFirestoreProductDoc(
-          {
-            ...item,
-            isAvailable: item.stock > 0,
-            isFeatured: Boolean(item.isBestseller || item.isSeasonal),
-            status: 'published',
-          },
-          meta?.authorId || auth.currentUser.uid,
-          meta?.createdAt
-        );
-        await setDoc(doc(db, 'products', item.id), docPayload);
+      const idToken = await user.getIdToken(true);
+      const response = await fetch('/api/admin/seed-default-products', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      const result = await response.json().catch(() => ({})) as {
+        ok?: boolean;
+        error?: string;
+        seededCount?: number;
+        alreadyPresentCount?: number;
+        catalogCount?: number;
+      };
+      if (!response.ok || !result.ok) {
+        throw new Error(result.error || `Product seeding failed (HTTP ${response.status}).`);
       }
-      pushToast({ message: 'Synced core nursery catalog to cloud database!' });
+
+      // The API creates the admin marker and writes through Firebase Admin SDK.
+      // Re-read once immediately, then restart the live listener for ongoing updates.
+      const snapshot = await getDocs(collection(db, 'products'));
+      const docs: Product[] = [];
+      const metaMap = new Map<string, { authorId: string; createdAt: unknown }>();
+      snapshot.forEach((docSnap) => {
+        const data = docSnap.data();
+        metaMap.set(docSnap.id, {
+          authorId: typeof data.authorId === 'string' ? data.authorId : user.uid,
+          createdAt: data.createdAt ?? serverTimestamp(),
+        });
+        docs.push(normalizeProductFromDoc(data, docSnap.id));
+      });
+      docs.sort((a, b) => a.id.localeCompare(b.id));
+      setRawProductDocMeta(metaMap);
+      setCloudAllSellerProducts(docs);
+      setCloudPublishedProducts(docs.filter((product) => product.status === 'published'));
+      setIsCloudSynced(true);
+      setIsCatalogLoading(false);
+      setAdminAccessRevision((revision) => revision + 1);
+
+      pushToast({
+        message: `Seed complete: ${result.seededCount ?? 0} new plants added; ${result.alreadyPresentCount ?? 0} existing products kept unchanged (${result.catalogCount ?? INITIAL_PRODUCTS.length} default items total).`,
+      });
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'products');
-      pushToast({ message: 'Could not sync default catalog to cloud database.' });
+      const message = error instanceof Error ? error.message : 'Unknown seeding error.';
+      console.error('[Admin catalogue seed]', message);
+      pushToast({ message: `Seed failed: ${message}` });
     }
-  }, [pushToast, rawProductDocMeta]);
+  }, [pushToast]);
 
   // ---- Seller authentication (Google Auth + Passcode registration in /admins/{uid})
   const sellerLogin = (passcode: string) => {
@@ -900,7 +917,7 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return { ok: false, error: 'Google account must have a verified email address.' };
       }
 
-      if (user.email !== 'abhiraj48411@gmail.com') {
+      if (user.email.trim().toLowerCase() !== ADMIN_EMAIL) {
         const adminDocRef = doc(db, 'admins', user.uid);
         const existingAdmin = await getDocFromServer(adminDocRef);
         if (!existingAdmin.exists()) {
@@ -1297,16 +1314,22 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const syncNewOrderToFirestore = async (order: Order) => {
     const user = auth.currentUser;
-    if (!user) return;
+    if (!user) throw new Error('Please sign in again before placing your order.');
     try {
       const payload = buildFirestoreOrderCreateDoc(order, user.uid);
       await setDoc(doc(db, 'orders', order.id), payload);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `orders/${order.id}`);
+      throw error;
     }
   };
 
-  const placeOrder = (input: NewOrderInput): PlaceOrderResult => {
+  const upsertServerOrder = (order: Order) => {
+    setOrders((prev) => [order, ...prev.filter((existing) => existing.id !== order.id)]);
+    setMyOrderIds((prev) => Array.from(new Set([order.id, ...prev])));
+  };
+
+  const placeOrder = async (input: NewOrderInput): Promise<PlaceOrderResult> => {
     if (!customerUser) {
       setAuthModalOpen(true);
       return { ok: false, error: 'Please sign in to your account before placing an order.' };
@@ -1369,8 +1392,12 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       ],
     };
 
-    // Save to Firebase Firestore `/orders/{orderId}` when Firebase user is authenticated
-    void syncNewOrderToFirestore(order);
+    // Wait for the pending order document before asking the server to create a payment.
+    try {
+      await syncNewOrderToFirestore(order);
+    } catch {
+      return { ok: false, error: 'We could not save your order securely. Please try again.' };
+    }
 
     // If seller is authenticated in this session and order isn't deferred, decrement cloud stock
     if (auth.currentUser && isSellerAuthed && !input.deferCartClear) {
@@ -1416,6 +1443,10 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
           razorpayOrderId: patch.razorpayOrderId ?? o.razorpayOrderId,
           razorpayPaymentId: patch.razorpayPaymentId ?? o.razorpayPaymentId,
           razorpaySignature: patch.razorpaySignature ?? o.razorpaySignature,
+          customerName: patch.customerName ?? o.customerName,
+          customerPhone: patch.customerPhone ?? o.customerPhone,
+          customerAddress: patch.customerAddress ?? o.customerAddress,
+          pincode: patch.pincode ?? o.pincode,
           upiRefNumber: patch.upiRefNumber ?? o.upiRefNumber,
           timeline: [...(o.timeline ?? []), { status: o.status, at: now(), note: noteText }],
         };
@@ -1427,7 +1458,11 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setLines((prev) => prev.filter((l) => !clearIds.has(l.productId)));
     }
 
-    // Sync payment update to Firebase Firestore `/orders/{orderId}`
+    // Razorpay PAID is persisted only by the verified server/Admin SDK.
+    // Keep the optimistic local update above, but never let the browser write PAID.
+    if (patch.paymentMethod === 'RAZORPAY' && patch.paymentStatus === 'PAID') return;
+
+    // Sync only non-paid payment updates to Firestore.
     if (auth.currentUser) {
       try {
         const firestoreUpdate: Record<string, unknown> = {
@@ -1446,6 +1481,10 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (patch.razorpaySignature) {
           firestoreUpdate.razorpaySignature = patch.razorpaySignature.slice(0, 160);
         }
+        if (patch.customerName) firestoreUpdate.customerName = patch.customerName.slice(0, 120);
+        if (patch.customerPhone) firestoreUpdate.customerPhone = patch.customerPhone.slice(0, 24);
+        if (patch.customerAddress) firestoreUpdate.customerAddress = patch.customerAddress.slice(0, 600);
+        if (patch.pincode) firestoreUpdate.pincode = patch.pincode.slice(0, 6);
         if (patch.upiRefNumber) {
           firestoreUpdate.upiRefNumber = patch.upiRefNumber.slice(0, 60);
         }
@@ -1462,6 +1501,10 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
               razorpayOrderId: patch.razorpayOrderId ?? target.razorpayOrderId,
               razorpayPaymentId: patch.razorpayPaymentId ?? target.razorpayPaymentId,
               razorpaySignature: patch.razorpaySignature ?? target.razorpaySignature,
+              customerName: patch.customerName ?? target.customerName,
+              customerPhone: patch.customerPhone ?? target.customerPhone,
+              customerAddress: patch.customerAddress ?? target.customerAddress,
+              pincode: patch.pincode ?? target.pincode,
               upiRefNumber: patch.upiRefNumber ?? target.upiRefNumber,
             };
             await setDoc(
@@ -1610,6 +1653,7 @@ export const NurseryProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateBannerConfig,
         orders,
         placeOrder,
+        upsertServerOrder,
         updateOrderPayment,
         acceptOrder,
         cancelOrder,

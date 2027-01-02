@@ -121,3 +121,56 @@
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Premium storefront refinements */
+@layer base {
+  body {
+    background: #fbfcf8;
+    color: #26352b;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: #dcebd8;
+    color: #123d27;
+  }
+
+  img {
+    color: transparent;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  input,
+  select,
+  textarea {
+    accent-color: #28643d;
+  }
+}
+
+#main {
+  min-width: 0;
+}
+
+section[id],
+[id$="-section"],
+#contact {
+  scroll-margin-top: 6rem;
+}
+
+@media (max-width: 640px) {
+  body {
+    line-height: 1.6;
+  }
+
+  #main section {
+    scroll-margin-top: 5rem;
+  }
+}
